@@ -1,0 +1,38 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "utas.schema.json",
+  "title": "Utas - apresentação de código",
+  "description": "Lista de etapas que explicam trechos de código. Cada etapa destaca um intervalo de linhas de um arquivo.",
+  "type": "object",
+  "required": ["steps"],
+  "additionalProperties": false,
+  "properties": {
+    "$schema": { "type": "string" },
+    "kind": { "const": "apresentacao", "description": "Tipo do documento. Opcional: sem kind, o documento é uma apresentação." },
+    "title": { "type": "string", "description": "Título da apresentação." },
+    "root": {
+      "type": "string",
+      "description": "Pasta base para caminhos relativos em steps[].file. Se relativa, é resolvida a partir da pasta deste JSON. Padrão: a pasta deste JSON."
+    },
+    "steps": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["text", "file", "startLine", "endLine"],
+        "additionalProperties": false,
+        "properties": {
+          "title": { "type": "string", "description": "Título curto da etapa (opcional)." },
+          "text": { "type": "string", "description": "Explicação do trecho, em Markdown." },
+          "file": { "type": "string", "description": "Caminho do arquivo: absoluto ou relativo a root." },
+          "startLine": { "type": "integer", "minimum": 1, "description": "Primeira linha destacada (1-based, inclusiva)." },
+          "endLine": { "type": "integer", "minimum": 1, "description": "Última linha destacada (1-based, inclusiva, >= startLine)." },
+          "snippet": {
+            "type": "string",
+            "description": "Recomendado. Cópia exata das linhas startLine..endLine. Se o arquivo mudar depois, o app usa isto para reencontrar o trecho."
+          }
+        }
+      }
+    }
+  }
+}

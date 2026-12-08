@@ -1,0 +1,74 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "utas-painel.schema.json",
+  "title": "Utas - painel",
+  "description": "Relatório genérico em blocos, seções e itens.",
+  "type": "object",
+  "required": ["kind", "blocks"],
+  "additionalProperties": false,
+  "properties": {
+    "$schema": { "type": "string" },
+    "kind": { "const": "painel" },
+    "title": { "type": "string", "description": "Título do painel (também o da aba)." },
+    "subtitle": { "type": ["string", "null"], "description": "Subtítulo, por exemplo a data e a hora da geração." },
+    "blocks": {
+      "type": "array",
+      "minItems": 1,
+      "description": "Blocos lado a lado; empilham quando a janela é estreita.",
+      "items": { "$ref": "#/$defs/block" }
+    }
+  },
+  "$defs": {
+    "level": { "enum": ["ok", "warning", "error", "neutral"] },
+    "block": {
+      "type": "object",
+      "additionalProperties": false,
+      "anyOf": [
+        { "required": ["sections"], "properties": { "sections": { "minItems": 1 } } },
+        { "required": ["message"], "properties": { "message": { "type": "string", "minLength": 1 } } }
+      ],
+      "properties": {
+        "title": { "type": ["string", "null"] },
+        "subtitle": { "type": ["string", "null"] },
+        "message": { "type": ["string", "null"], "description": "Mensagem exibida no lugar das seções." },
+        "sections": { "type": ["array", "null"], "items": { "$ref": "#/$defs/section" } }
+      }
+    },
+    "section": {
+      "type": "object",
+      "required": ["items"],
+      "additionalProperties": false,
+      "properties": {
+        "title": { "type": ["string", "null"] },
+        "level": { "$ref": "#/$defs/level", "description": "Padrão: neutral." },
+        "items": { "type": "array", "items": { "$ref": "#/$defs/item" } }
+      }
+    },
+    "item": {
+      "type": "object",
+      "required": ["title"],
+      "additionalProperties": false,
+      "properties": {
+        "overline": { "type": ["string", "null"], "description": "Linha de identificação acima do título." },
+        "title": { "type": "string", "minLength": 1 },
+        "subtitle": { "type": ["string", "null"], "description": "Linha de apoio." },
+        "url": { "type": ["string", "null"], "description": "Se existir, o item abre no navegador ao clicar." },
+        "level": { "$ref": "#/$defs/level", "description": "Padrão: o nível da seção." },
+        "tags": { "type": ["array", "null"], "items": { "type": "string" } },
+        "note": { "type": ["string", "null"] },
+        "details": {
+          "type": ["array", "null"],
+          "items": {
+            "type": "object",
+            "required": ["text"],
+            "additionalProperties": false,
+            "properties": {
+              "text": { "type": "string", "minLength": 1 },
+              "url": { "type": ["string", "null"] }
+            }
+          }
+        }
+      }
+    }
+  }
+}

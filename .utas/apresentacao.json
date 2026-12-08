@@ -1,0 +1,127 @@
+{
+  "$schema": "../schema/utas.schema.json",
+  "title": "Como o Utas funciona",
+  "root": "..",
+  "steps": [
+    {
+      "title": "Ponto de entrada",
+      "text": "Tudo começa aqui. O `main` recebe os argumentos da linha de comando e pega o **primeiro que não começa com `-`** como caminho do JSON.\n\n- `utas` sozinho → `initialPath` é `null` e o app abre a tela inicial.\n- `utas apresentacao.json` → o app já abre carregando a apresentação.\n\nÉ isso que permite à IA abrir o app automaticamente.",
+      "file": "lib/main.dart",
+      "startLine": 9,
+      "endLine": 13,
+      "snippet": "void main(List<String> args) {\n  WidgetsFlutterBinding.ensureInitialized();\n  final initialPath = args.where((a) => !a.startsWith('-')).firstOrNull;\n  runApp(UtasApp(initialPath: initialPath));\n}"
+    },
+    {
+      "title": "O contrato: a apresentação",
+      "text": "`Presentation.fromJson` converte o JSON bruto no modelo.\n\nSó `steps` é obrigatório e precisa ser uma **lista não vazia**. O `title` tem um valor padrão e o `root` é opcional.\n\nO JSON Schema em `schema/utas.schema.json` descreve exatamente esse formato para a IA.",
+      "file": "lib/models/presentation.dart",
+      "startLine": 15,
+      "endLine": 30,
+      "snippet": "  factory Presentation.fromJson(Map<String, dynamic> json) {\n    final rawSteps = json['steps'];\n    if (rawSteps is! List || rawSteps.isEmpty) {\n      throw const FormatException('\"steps\" deve ser uma lista não vazia.');\n    }\n    return Presentation(\n      title: (json['title'] as String?)?.trim().isNotEmpty == true\n          ? json['title'] as String\n          : 'Apresentação',\n      root: json['root'] as String?,\n      steps: [\n        for (var i = 0; i < rawSteps.length; i++)\n          PresentationStep.fromJson(rawSteps[i], index: i),\n      ],\n    );\n  }"
+    },
+    {
+      "title": "Validação de cada etapa",
+      "text": "Cada etapa é validada **campo a campo**, e a mensagem de erro aponta o lugar exato (`steps[3].endLine ...`).\n\nRegras:\n- `text` e `file` são strings obrigatórias\n- `startLine >= 1`\n- `endLine >= startLine`\n\nIA erra formato com frequência, e uma mensagem precisa facilita a correção.",
+      "file": "lib/models/presentation.dart",
+      "startLine": 60,
+      "endLine": 90,
+      "snippet": "  factory PresentationStep.fromJson(dynamic json, {required int index}) {\n    String where(String field) => 'steps[$index].$field';\n\n    if (json is! Map<String, dynamic>) {\n      throw FormatException('steps[$index] deve ser um objeto.');\n    }\n    final text = json['text'];\n    final file = json['file'];\n    final start = json['startLine'];\n    final end = json['endLine'];\n\n    if (text is! String) throw FormatException('${where('text')} é obrigatório (string).');\n    if (file is! String || file.isEmpty) {\n      throw FormatException('${where('file')} é obrigatório (string).');\n    }\n    if (start is! int || start < 1) {\n      throw FormatException('${where('startLine')} deve ser inteiro >= 1.');\n    }\n    if (end is! int || end < start) {\n      throw FormatException('${where('endLine')} deve ser inteiro >= startLine.');\n    }\n\n    return PresentationStep(\n      text: text,\n      file: file,\n      startLine: start,\n      endLine: end,\n      snippet: json['snippet'] as String?,\n      title: json['title'] as String?,\n    );\n  }"
+    },
+    {
+      "title": "Resolvendo caminhos",
+      "text": "Aqui está a regra dos **caminhos relativos**:\n\n1. Sem `root` → usa a pasta onde está o JSON.\n2. `root` relativo → resolvido **a partir da pasta do JSON**.\n3. `root` absoluto → usado como está.\n\nEsta apresentação usa `\"root\": \"..\"` porque o JSON fica em `.utas/` e os arquivos ficam na raiz do projeto.",
+      "file": "lib/services/presentation_loader.dart",
+      "startLine": 68,
+      "endLine": 73,
+      "snippet": "    final jsonDir = p.dirname(absJson);\n    final root = presentation.root == null\n        ? jsonDir\n        : p.normalize(p.isAbsolute(presentation.root!)\n            ? presentation.root!\n            : p.join(jsonDir, presentation.root!));"
+    },
+    {
+      "title": "Lendo os arquivos (com cache)",
+      "text": "Para cada etapa, o caminho do arquivo é resolvido e o conteúdo é lido.\n\nO `cache` evita reler o mesmo arquivo quando várias etapas apontam para ele, como acontece nesta apresentação.\n\nNo fim, cada etapa passa por `_resolve`, que valida e corrige o intervalo de linhas.",
+      "file": "lib/services/presentation_loader.dart",
+      "startLine": 75,
+      "endLine": 84,
+      "snippet": "    final cache = <String, List<String>?>{};\n    final steps = <ResolvedStep>[];\n    for (final step in presentation.steps) {\n      final path = p.normalize(\n          p.isAbsolute(step.file) ? step.file : p.join(root, step.file));\n      final lines = cache.containsKey(path)\n          ? cache[path]\n          : (cache[path] = await _readLines(path));\n      steps.add(_resolve(step, path, lines));\n    }"
+    },
+    {
+      "title": "Linhas desatualizadas",
+      "text": "Este é o problema mais provável na prática: **a IA gera o JSON e depois continua editando o código**.\n\nSe a etapa tem `snippet`, o app verifica se o trecho ainda está nas linhas indicadas. Se ele mudou de lugar, o destaque é **deslocado** e um aviso aparece no painel, como o aviso amarelo que você já viu.",
+      "file": "lib/services/presentation_loader.dart",
+      "startLine": 122,
+      "endLine": 134,
+      "snippet": "    final snippet = step.snippet;\n    if (snippet != null && snippet.trim().isNotEmpty) {\n      final relocated = _relocate(lines, snippet, start, end);\n      if (relocated == null) {\n        warnings.add('O trecho esperado (snippet) não foi encontrado no '\n            'arquivo. O código pode ter mudado depois da apresentação.');\n      } else if (relocated.$1 != start || relocated.$2 != end) {\n        warnings.add('O trecho mudou de lugar: linhas $start–$end no JSON, '\n            'agora em ${relocated.$1}–${relocated.$2}.');\n        start = relocated.$1;\n        end = relocated.$2;\n      }\n    }"
+    },
+    {
+      "title": "O algoritmo de busca",
+      "text": "Como o trecho é reencontrado:\n\n1. Normaliza o snippet e o arquivo com `trim()`, para que **diferenças de indentação** não atrapalhem.\n2. Ignora linhas vazias dos dois lados.\n3. Para cada linha igual à primeira do snippet, tenta casar as demais.\n4. Se houver **várias ocorrências**, escolhe a mais próxima da linha original.\n\nSe encontrar no mesmo lugar, mantém o intervalo da IA. Se mudou, desloca **preservando o tamanho** do intervalo.",
+      "file": "lib/services/presentation_loader.dart",
+      "startLine": 162,
+      "endLine": 204,
+      "snippet": "  static (int, int)? _relocate(\n      List<String> lines, String snippet, int start, int end) {\n    final wanted = const LineSplitter()\n        .convert(snippet)\n        .map((l) => l.trim())\n        .where((l) => l.isNotEmpty)\n        .toList();\n    if (wanted.isEmpty) return (start, end);\n\n    final normalized = lines.map((l) => l.trim()).toList();\n\n    (int, int)? best;\n    var bestDistance = 1 << 30;\n    for (var i = 0; i < normalized.length; i++) {\n      if (normalized[i] != wanted.first) continue;\n      // Casa as demais linhas do snippet pulando linhas vazias do arquivo.\n      var j = i;\n      var k = 0;\n      while (j < normalized.length && k < wanted.length) {\n        if (normalized[j].isEmpty) {\n          j++;\n          continue;\n        }\n        if (normalized[j] != wanted[k]) break;\n        j++;\n        k++;\n      }\n      if (k != wanted.length) continue;\n\n      final candidate = (i + 1, j); // j já é exclusivo → vira 1-based inclusivo\n      final distance = (candidate.$1 - start).abs();\n      if (distance < bestDistance) {\n        best = candidate;\n        bestDistance = distance;\n      }\n    }\n    if (best == null) return null;\n    // Trecho continua no lugar: mantém o intervalo original da IA.\n    if (best.$1 == start) return (start, end);\n    // Trecho moveu: desloca preservando o tamanho original do intervalo.\n    final length = end - start;\n    return (best.$1, best.$1 + length);\n  }"
+    },
+    {
+      "title": "Descobrindo a linguagem",
+      "text": "A linguagem é deduzida pelo **nome do arquivo** (`Dockerfile`, `Makefile`) ou pela **extensão**.\n\nPrimeiro o código consulta um mapa próprio (`ts` → `typescript`, `kt` → `kotlin`...). Se a extensão não estiver no mapa, tenta usá-la direto como nome de linguagem.\n\nSe a `re_highlight` não conhecer a linguagem, o arquivo aparece sem cores, mas aparece.",
+      "file": "lib/services/code_highlighter.dart",
+      "startLine": 84,
+      "endLine": 91,
+      "snippet": "  String? languageFor(String filePath) {\n    final name = p.basename(filePath).toLowerCase();\n    final byName = _fileNameToLanguage[name];\n    if (byName != null) return byName;\n    final ext = p.extension(name).replaceFirst('.', '');\n    final lang = _extensionToLanguage[ext] ?? ext;\n    return _highlight.getLanguage(lang) != null ? lang : null;\n  }"
+    },
+    {
+      "title": "Colorindo linha a linha",
+      "text": "O `re_highlight` (um porte do highlight.js) colore o **arquivo inteiro de uma vez**, porque strings e comentários de várias linhas dependem do contexto.\n\nO resultado é uma árvore de `TextSpan` que depois é **quebrada por linha** (`_splitIntoLines`).\n\nCom um `TextSpan` por linha, dá para usar uma lista virtualizada: arquivos de milhares de linhas não travam a interface.",
+      "file": "lib/services/code_highlighter.dart",
+      "startLine": 94,
+      "endLine": 125,
+      "snippet": "  List<TextSpan> highlightLines(\n    List<String> lines, {\n    required String filePath,\n    required TextStyle baseStyle,\n    required Map<String, TextStyle> theme,\n  }) {\n    final language = languageFor(filePath);\n    if (language == null) {\n      return [for (final l in lines) TextSpan(text: l, style: baseStyle)];\n    }\n\n    final code = lines.join('\\n');\n    TextSpan? span;\n    try {\n      final result = _highlight.highlight(code: code, language: language);\n      final renderer = TextSpanRenderer(baseStyle, theme);\n      result.render(renderer);\n      span = renderer.span;\n    } catch (_) {\n      span = null;\n    }\n    if (span == null) {\n      return [for (final l in lines) TextSpan(text: l, style: baseStyle)];\n    }\n\n    final out = _splitIntoLines(span, baseStyle);\n    // Garante o mesmo número de linhas do arquivo.\n    while (out.length < lines.length) {\n      out.add(TextSpan(text: '', style: baseStyle));\n    }\n    return out.length > lines.length ? out.sublist(0, lines.length) : out;\n  }"
+    },
+    {
+      "title": "Achatando a árvore de estilos",
+      "text": "A árvore do highlighter tem estilos **aninhados** (por exemplo, uma string dentro de uma interpolação).\n\nA função percorre a árvore **herdando o estilo do pai** (`inherited.merge`) e corta o texto em cada `\n`, montando uma lista de linhas já coloridas.",
+      "file": "lib/services/code_highlighter.dart",
+      "startLine": 128,
+      "endLine": 151,
+      "snippet": "  List<TextSpan> _splitIntoLines(TextSpan root, TextStyle baseStyle) {\n    final lines = <List<TextSpan>>[[]];\n\n    void visit(InlineSpan span, TextStyle inherited) {\n      if (span is! TextSpan) return;\n      final style = inherited.merge(span.style);\n      final text = span.text;\n      if (text != null && text.isNotEmpty) {\n        final parts = text.split('\\n');\n        for (var i = 0; i < parts.length; i++) {\n          if (i > 0) lines.add([]);\n          if (parts[i].isNotEmpty) {\n            lines.last.add(TextSpan(text: parts[i], style: style));\n          }\n        }\n      }\n      for (final child in span.children ?? const <InlineSpan>[]) {\n        visit(child, style);\n      }\n    }\n\n    visit(root, baseStyle);\n    return [for (final l in lines) TextSpan(children: l, style: baseStyle)];\n  }"
+    },
+    {
+      "title": "Rolagem até o trecho",
+      "text": "Ao trocar de etapa, a visualização calcula a posição pelo número da linha. É simples porque todas as linhas têm **altura fixa** (`itemExtent`).\n\n- Se o trecho cabe na tela → fica **centralizado**.\n- Se não cabe → o início fica no topo, com duas linhas de folga.\n\nNa primeira abertura o salto é imediato; nas trocas de etapa, a rolagem é animada.",
+      "file": "lib/ui/code_view.dart",
+      "startLine": 94,
+      "endLine": 115,
+      "snippet": "  void _scheduleScroll({required bool animate}) {\n    WidgetsBinding.instance.addPostFrameCallback((_) {\n      if (!_vertical.hasClients) return;\n      final pos = _vertical.position;\n      final start = widget.step.startLine - 1;\n      final count = widget.step.endLine - widget.step.startLine + 1;\n      final rangeHeight = count * _lineHeight;\n      // Centraliza o trecho; se não couber, alinha o início no topo com folga.\n      final target = rangeHeight < pos.viewportDimension\n          ? start * _lineHeight - (pos.viewportDimension - rangeHeight) / 2\n          : start * _lineHeight - _lineHeight * 2;\n      final clamped = target.clamp(0.0, pos.maxScrollExtent);\n      if (animate) {\n        _vertical.animateTo(clamped,\n            duration: const Duration(milliseconds: 350),\n            curve: Curves.easeOutCubic);\n      } else {\n        _vertical.jumpTo(clamped);\n      }\n      if (_horizontal.hasClients) _horizontal.jumpTo(0);\n    });\n  }"
+    },
+    {
+      "title": "Paleta única",
+      "text": "Todas as cores do app vêm daqui, no estilo do **Warp**:\n\n- um fundo neutro escuro em todas as áreas (barras, painel e código)\n- separadores finos em vez de blocos de cor\n- texto em três tons de cinza (`textPrimary`, `textSecondary`, `textMuted`)\n- **um único verde** (`accent`) para destaque: etapa atual, trecho destacado, ação principal e código inline\n\nPara mudar o visual inteiro, basta editar este arquivo.",
+      "file": "lib/ui/app_colors.dart",
+      "startLine": 5,
+      "endLine": 27,
+      "snippet": "abstract final class AppColors {\n  /// Fundo de todas as áreas (barras, painel lateral e código).\n  static const background = Color(0xff18191c);\n\n  /// Superfície levemente elevada: hover, código inline, avisos.\n  static const surface = Color(0xff222428);\n\n  /// Linhas divisórias e bordas.\n  static const border = Color(0xff2a2c31);\n\n  static const textPrimary = Color(0xffe4e4e7);\n  static const textSecondary = Color(0xffa1a1aa);\n  static const textMuted = Color(0xff63656d);\n\n  /// Verde de destaque: etapa atual, trecho destacado, ação principal.\n  static const accent = Color(0xff22c55e);\n  static const accentFill = Color(0x1f22c55e);\n\n  static const warning = Color(0xfff5a524);\n  static const warningFill = Color(0x14f5a524);\n  static const error = Color(0xfff87171);\n  static const errorFill = Color(0x14f87171);\n}"
+    },
+    {
+      "title": "O destaque verde",
+      "text": "Cada linha é um `Row` com três partes:\n\n1. Uma **barra verde** de 3px à esquerda\n2. O número da linha (excluído da seleção de texto, para que copiar o código não leve os números junto)\n3. O código colorido\n\nQuando a linha está dentro do intervalo, o fundo da linha toda fica verde translúcido.",
+      "file": "lib/ui/code_view.dart",
+      "startLine": 192,
+      "endLine": 227,
+      "snippet": "  Widget build(BuildContext context) {\n    return Container(\n      color: active ? AppColors.accentFill : null,\n      child: Row(\n        children: [\n          Container(width: 3, color: active ? AppColors.accent : null),\n          SizedBox(\n            width: gutterWidth - 3,\n            child: SelectionContainer.disabled(\n              child: Padding(\n                padding: const EdgeInsets.only(right: _gutterPadding),\n                child: Text(\n                  '$lineNo',\n                  textAlign: TextAlign.right,\n                  style: TextStyle(\n                    fontFamily: _fontFamily,\n                    fontFamilyFallback: _fontFallback,\n                    fontSize: _fontSize,\n                    color: active ? AppColors.accent : AppColors.textMuted,\n                  ),\n                ),\n              ),\n            ),\n          ),\n          Expanded(\n            child: Text.rich(\n              span,\n              maxLines: 1,\n              softWrap: false,\n              overflow: TextOverflow.clip,\n            ),\n          ),\n        ],\n      ),\n    );\n  }"
+    },
+    {
+      "title": "Atalhos de teclado",
+      "text": "A navegação está toda aqui:\n\n| Tecla | Ação |\n|---|---|\n| `→` `Espaço` `PageDown` | próxima |\n| `←` `PageUp` | anterior |\n| `Home` / `End` | primeira / última |\n| `F5` / `Ctrl+R` | recarregar |\n| `Ctrl+O` | abrir outro JSON |\n\nAs variantes com `meta` são o `Cmd` do macOS.",
+      "file": "lib/ui/home_page.dart",
+      "startLine": 79,
+      "endLine": 101,
+      "snippet": "  Widget build(BuildContext context) {\n    return CallbackShortcuts(\n      bindings: {\n        const SingleActivator(LogicalKeyboardKey.arrowRight): () => _go(1),\n        const SingleActivator(LogicalKeyboardKey.pageDown): () => _go(1),\n        const SingleActivator(LogicalKeyboardKey.space): () => _go(1),\n        const SingleActivator(LogicalKeyboardKey.arrowLeft): () => _go(-1),\n        const SingleActivator(LogicalKeyboardKey.pageUp): () => _go(-1),\n        const SingleActivator(LogicalKeyboardKey.home): () => _goTo(0),\n        const SingleActivator(LogicalKeyboardKey.end): () => _goTo(1 << 30),\n        const SingleActivator(LogicalKeyboardKey.f5): _reload,\n        const SingleActivator(LogicalKeyboardKey.keyR, control: true): _reload,\n        const SingleActivator(LogicalKeyboardKey.keyR, meta: true): _reload,\n        const SingleActivator(LogicalKeyboardKey.keyO, control: true):\n            _pickFile,\n        const SingleActivator(LogicalKeyboardKey.keyO, meta: true): _pickFile,\n      },\n      child: Focus(\n        autofocus: true,\n        child: Scaffold(body: _buildBody()),\n      ),\n    );\n  }"
+    },
+    {
+      "title": "Montando a tela",
+      "text": "A tela principal tem três faixas:\n\n- **Barra superior**: título, arquivo atual e intervalo de linhas\n- **Meio**: painel de explicação (420px) + `CodeView`\n- **Barra inferior**: anterior/próxima e os pontos de progresso\n\nSem apresentação carregada, aparece o `_EmptyState` com o botão *Abrir JSON*. É o caso de quem abre o app manualmente.",
+      "file": "lib/ui/home_page.dart",
+      "startLine": 103,
+      "endLine": 155,
+      "snippet": "  Widget _buildBody() {\n    if (_loading && _loaded == null) {\n      return const Center(\n          child: CircularProgressIndicator(color: AppColors.accent));\n    }\n    final loaded = _loaded;\n    if (loaded == null) return _EmptyState(error: _error, onOpen: _pickFile);\n\n    final step = loaded.steps[_index];\n    return Column(\n      children: [\n        _TopBar(\n          title: loaded.presentation.title,\n          filePath: step.filePath,\n          root: loaded.root,\n          range: '${step.startLine}–${step.endLine}',\n          onOpen: _pickFile,\n          onReload: _reload,\n        ),\n        const _HDivider(),\n        if (_error != null)\n          Padding(\n            padding: const EdgeInsets.all(12),\n            child: _Banner(text: _error!, kind: _BannerKind.error),\n          ),\n        Expanded(\n          child: Row(\n            crossAxisAlignment: CrossAxisAlignment.stretch,\n            children: [\n              SizedBox(\n                width: 420,\n                child: _ExplanationPanel(\n                  step: step,\n                  index: _index,\n                  total: loaded.steps.length,\n                ),\n              ),\n              const VerticalDivider(width: 1, color: AppColors.border),\n              Expanded(child: CodeView(step: step)),\n            ],\n          ),\n        ),\n        const _HDivider(),\n        _BottomBar(\n          index: _index,\n          total: loaded.steps.length,\n          onPrev: () => _go(-1),\n          onNext: () => _go(1),\n          onSelect: _goTo,\n        ),\n      ],\n    );\n  }"
+    }
+  ]
+}

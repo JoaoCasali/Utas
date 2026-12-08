@@ -1,0 +1,30 @@
+{
+  "$schema": "../schema/utas.schema.json",
+  "title": "Tour pelo próprio Utas",
+  "root": "..",
+  "steps": [
+    {
+      "title": "Ponto de entrada",
+      "text": "O app recebe o caminho do JSON como **primeiro argumento** que não começa com `-`.\n\nSem argumento, abre a tela inicial com o botão *Abrir JSON*.",
+      "file": "lib/main.dart",
+      "startLine": 8,
+      "endLine": 12,
+      "snippet": "void main(List<String> args) {\n  WidgetsFlutterBinding.ensureInitialized();\n  final initialPath = args.where((a) => !a.startsWith('-')).firstOrNull;\n  runApp(UtasApp(initialPath: initialPath));\n}"
+    },
+    {
+      "title": "Linhas desatualizadas",
+      "text": "Se o arquivo mudou depois que a IA gerou o JSON, o `snippet` é procurado no arquivo e o destaque é **deslocado** para onde o trecho está agora.\n\nNesta etapa o JSON aponta de propósito para as linhas erradas (100–112) — repare no aviso acima.",
+      "file": "lib/services/presentation_loader.dart",
+      "startLine": 100,
+      "endLine": 112,
+      "snippet": "    final snippet = step.snippet;\n    if (snippet != null && snippet.trim().isNotEmpty) {\n      final relocated = _relocate(lines, snippet, start, end);"
+    },
+    {
+      "title": "Rolagem até o trecho",
+      "text": "Ao trocar de etapa, a visualização **centraliza** o intervalo destacado. Se o trecho for maior que a tela, alinha o início no topo.",
+      "file": "lib/ui/code_view.dart",
+      "startLine": 98,
+      "endLine": 121
+    }
+  ]
+}

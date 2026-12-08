@@ -1,0 +1,74 @@
+{
+  "$schema": "../schema/utas-painel.schema.json",
+  "kind": "painel",
+  "title": "PRs abertas",
+  "subtitle": "08/12/2026 09:00",
+  "blocks": [
+    {
+      "title": "PRs abertas",
+      "sections": [
+        {
+          "title": "Com impeditivo",
+          "level": "error",
+          "items": [
+            {
+              "overline": "api",
+              "title": "Exporta o relatório mensal em CSV (#123)",
+              "subtitle": "feat/fotos-obra → main",
+              "url": "https://github.com/",
+              "tags": ["conflito com a base", "CI falhando: lint"]
+            }
+          ]
+        },
+        {
+          "title": "Prontas para merge",
+          "level": "ok",
+          "items": [
+            {
+              "overline": "web",
+              "title": "Ajusta o filtro de busca (#120)",
+              "subtitle": "fix/filtro → main",
+              "url": "https://github.com/"
+            }
+          ]
+        },
+        {
+          "title": "Aguardando review",
+          "items": [
+            { "overline": "web", "title": "Item sem link (#121)", "subtitle": "feat/sem-link → main" }
+          ]
+        }
+      ]
+    },
+    {
+      "title": "Cards do time",
+      "subtitle": "Desenvolvimento e Revisão",
+      "sections": [
+        {
+          "title": "Coluna errada",
+          "level": "error",
+          "items": [
+            {
+              "overline": "Revisão → devia estar em Desenvolvimento",
+              "title": "Corrigir exportação (#900)",
+              "url": "https://github.com/",
+              "note": "sem PR para revisar; o card devia estar em Desenvolvimento",
+              "details": [
+                { "text": "api #123 — OPEN", "url": "https://github.com/" },
+                { "text": "branch feat/exportacao" }
+              ]
+            }
+          ]
+        },
+        {
+          "title": "Para conferir",
+          "level": "warning",
+          "items": [
+            { "overline": "Desenvolvimento", "title": "Card sem pitch (#901)", "note": "sem branch nem PR no GitHub (pode estar só local)" }
+          ]
+        }
+      ]
+    },
+    { "title": "Outro bloco", "message": "Nenhum card seu nessas colunas." }
+  ]
+}
