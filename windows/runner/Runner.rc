@@ -89,13 +89,13 @@ BEGIN
     BEGIN
         BLOCK "040904e4"
         BEGIN
-            VALUE "CompanyName", "com.utas" "\0"
-            VALUE "FileDescription", "utas" "\0"
+            VALUE "CompanyName", "João Casali" "\0"
+            VALUE "FileDescription", "Utas" "\0"
             VALUE "FileVersion", VERSION_AS_STRING "\0"
             VALUE "InternalName", "utas" "\0"
-            VALUE "LegalCopyright", "Copyright (C) 2026 com.utas. All rights reserved." "\0"
+            VALUE "LegalCopyright", "Copyright (C) 2026 João Casali" "\0"
             VALUE "OriginalFilename", "utas.exe" "\0"
-            VALUE "ProductName", "utas" "\0"
+            VALUE "ProductName", "Utas" "\0"
             VALUE "ProductVersion", VERSION_AS_STRING "\0"
         END
     END
