@@ -4,6 +4,37 @@ Visualizador de documentos gerados por IA. Abre dois tipos de JSON: a **apresent
 de código (etapas com explicação + arquivo + intervalo de linhas, cada uma com o trecho
 destacado em verde) e o **painel** (relatório em blocos, seções e itens).
 
+## Instalação
+
+Baixe o instalador da versão mais recente na página de
+[Releases](https://github.com/JoaoCasali/Utas/releases).
+
+### Windows
+
+1. Baixe `Utas-Setup-X.Y.Z.exe` e execute. Não precisa de administrador.
+2. O instalador não é assinado, então o SmartScreen pode avisar: clique em
+   **Mais informações** e depois em **Executar assim mesmo**.
+3. Ele instala o Utas para o usuário atual (`%LOCALAPPDATA%\Programs\Utas`), cria o atalho
+   no Menu Iniciar (o da área de trabalho é opcional), registra o endereço `utas:` e
+   acrescenta a pasta do Utas ao PATH.
+4. Abra um **terminal novo** e rode `utas arquivo.json`.
+
+Instalar uma versão nova por cima atualiza o app (se ele estiver aberto, o instalador pede
+para fechá-lo). A desinstalação, por Aplicativos instalados, remove o app, os atalhos, o
+endereço `utas:` e a entrada do PATH.
+
+### macOS
+
+1. Baixe `Utas-X.Y.Z.dmg`, abra e arraste o **Utas** para **Aplicativos**.
+2. O app não é assinado nem notarizado. Na primeira abertura, libere-o em
+   Ajustes do Sistema > Privacidade e Segurança > **Abrir Mesmo Assim**, ou, no terminal:
+   `xattr -dr com.apple.quarantine /Applications/Utas.app`
+3. Para usar o comando `utas` no terminal:
+   `sudo ln -sf /Applications/Utas.app/Contents/MacOS/Utas /usr/local/bin/utas`
+
+O app roda sem o sandbox do macOS, para poder ler os JSONs passados pelo terminal e os
+arquivos de código que eles citam.
+
 ## Uso
 
 ```
@@ -102,7 +133,8 @@ Relatório genérico, sem relação com código: blocos lado a lado (empilham qu
 ### Endereço `utas:` (Windows)
 
 `utas:<caminho absoluto em percent-encoding>` abre o arquivo no Utas, por exemplo ao
-clicar numa notificação. Registre-o para o usuário atual (sem administrador; pode rodar
+clicar numa notificação. **O instalador do Windows já registra o endereço**: o passo abaixo
+é só para quem gera o app pelo código-fonte. Registre-o para o usuário atual (sem administrador; pode rodar
 mais de uma vez):
 
 ```
@@ -154,6 +186,26 @@ flutter test
 flutter build windows --release                # build/windows/x64/runner/Release/utas.exe
 flutter build macos --release
 ```
+
+### Soltar uma versão
+
+Os instaladores são gerados pelo GitHub Actions (`.github/workflows/release.yml`) a cada tag
+`vX.Y.Z`.
+
+1. Suba `version:` no `pubspec.yaml` (por exemplo, `1.1.0+2`) e faça o commit na `main`.
+2. Crie e envie a tag: `git tag v1.1.0` e `git push origin v1.1.0`.
+3. Acompanhe o workflow na aba Actions. Ele confere que a tag bate com o `pubspec.yaml`
+   (senão falha sem criar Release), roda `flutter analyze` e `flutter test`, gera o
+   instalador do Windows (Inno Setup) e o DMG do macOS e cria um **rascunho** de Release.
+4. Na página de Releases, confira os dois arquivos (`Utas-Setup-1.1.0.exe` e
+   `Utas-1.1.0.dmg`), escreva as notas e publique.
+
+Se a tag divergir do `pubspec.yaml` ou for preciso refazer: apague o rascunho (se existir) e
+a tag (`git tag -d v1.1.0` e `git push origin :refs/tags/v1.1.0`), corrija e repita. Rodar o
+workflow de novo com o rascunho já existente falha, então apague o rascunho antes.
+
+Para gerar o instalador do Windows à mão: `flutter build windows --release` e
+`ISCC.exe /DAppVersion=1.1.0 windows\installer\utas.iss` (saída em `build/installer/`).
 
 ## Licença
 

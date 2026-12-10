@@ -1,0 +1,138 @@
+name: Release
+
+# A cada tag vX.Y.Z: confere a versão, roda análise e testes, gera os
+# instaladores (Windows e macOS) e cria um RASCUNHO de Release.
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+env:
+  FLUTTER_VERSION: 3.44.4
+
+jobs:
+  verificar:
+    runs-on: ubuntu-latest
+    outputs:
+      versao: ${{ steps.versao.outputs.versao }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Conferir a versão da tag com o pubspec.yaml
+        id: versao
+        run: |
+          pubspec=$(grep -m1 '^version:' pubspec.yaml | sed -E 's/^version:[[:space:]]*//' | tr -d '\r' | cut -d+ -f1)
+          tag="${GITHUB_REF_NAME#v}"
+          if [ "$tag" != "$pubspec" ]; then
+            echo "::error::Tag v$tag diferente da versão do pubspec.yaml ($pubspec)"
+            exit 1
+          fi
+          echo "versao=$pubspec" >> "$GITHUB_OUTPUT"
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+
+      - run: flutter pub get
+      - run: flutter analyze
+      - run: flutter test
+
+  build-windows:
+    needs: verificar
+    runs-on: windows-latest
+    env:
+      VERSAO: ${{ needs.verificar.outputs.versao }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+
+      - run: flutter pub get
+      - run: flutter build windows --release
+
+      - name: Localizar ou instalar o Inno Setup
+        shell: pwsh
+        run: |
+          $iscc = Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6\ISCC.exe'
+          if (-not (Test-Path $iscc)) {
+            choco install innosetup -y --no-progress
+          }
+          if (-not (Test-Path $iscc)) { throw 'ISCC.exe não encontrado.' }
+          "ISCC=$iscc" >> $env:GITHUB_ENV
+
+      - name: Gerar o instalador
+        shell: pwsh
+        run: |
+          & $env:ISCC "/DAppVersion=$env:VERSAO" windows\installer\utas.iss
+          if ($LASTEXITCODE -ne 0) { throw "ISCC falhou ($LASTEXITCODE)" }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: instalador-windows
+          path: build/installer/Utas-Setup-${{ needs.verificar.outputs.versao }}.exe
+          if-no-files-found: error
+
+  build-macos:
+    needs: verificar
+    runs-on: macos-latest
+    env:
+      VERSAO: ${{ needs.verificar.outputs.versao }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+
+      - run: flutter pub get
+      - run: flutter build macos --release
+
+      - name: Conferir as arquiteturas (Apple e Intel)
+        run: |
+          archs=$(lipo -archs build/macos/Build/Products/Release/Utas.app/Contents/MacOS/Utas)
+          echo "Arquiteturas: $archs"
+          case " $archs " in *" x86_64 "*) ;; *) echo "::error::Faltou x86_64 no build do macOS ($archs)"; exit 1;; esac
+          case " $archs " in *" arm64 "*) ;; *) echo "::error::Faltou arm64 no build do macOS ($archs)"; exit 1;; esac
+
+      - name: Gerar o DMG
+        run: |
+          pasta="$RUNNER_TEMP/dmg"
+          mkdir -p "$pasta"
+          cp -R build/macos/Build/Products/Release/Utas.app "$pasta/"
+          ln -s /Applications "$pasta/Applications"
+          hdiutil create -volname Utas -srcfolder "$pasta" -ov -format UDZO "Utas-$VERSAO.dmg"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: instalador-macos
+          path: Utas-${{ needs.verificar.outputs.versao }}.dmg
+          if-no-files-found: error
+
+  release:
+    needs: [verificar, build-windows, build-macos]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: arquivos
+          merge-multiple: true
+
+      - name: Criar o rascunho da Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ls -l arquivos
+          gh release create "$GITHUB_REF_NAME" --draft --title "$GITHUB_REF_NAME" \
+            --repo "$GITHUB_REPOSITORY" arquivos/*
