@@ -11,6 +11,9 @@
 AppId={{D86D05CC-F1E2-4D2A-B7FF-73445C53C245}
 AppName=Utas
 AppVersion={#AppVersion}
+; Sem a versão no nome (assistente e Aplicativos instalados); ela fica só na coluna Versão.
+AppVerName=Utas
+UninstallDisplayName=Utas
 AppPublisher=João Casali
 DefaultDirName={localappdata}\Programs\Utas
 DisableProgramGroupPage=yes
