@@ -159,6 +159,7 @@ class _Header extends StatelessWidget {
           ),
         ],
         const Spacer(),
+        if (painel.source != null) _Periodicidade(source: painel.source!),
         if (onReload != null)
           IconButton(
             tooltip: 'Recarregar (F5)',
@@ -170,6 +171,41 @@ class _Header extends StatelessWidget {
             ),
           ),
       ],
+    );
+  }
+}
+
+/// "a cada N min", com aviso quando o JSON pediu menos que o mínimo.
+class _Periodicidade extends StatelessWidget {
+  final PainelSource source;
+
+  const _Periodicidade({required this.source});
+
+  @override
+  Widget build(BuildContext context) {
+    final content = Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          'a cada ${source.refreshMinutes} min',
+          style: const TextStyle(fontSize: 13, color: AppColors.textMuted),
+        ),
+        if (source.ajustadoAoMinimo) ...[
+          const SizedBox(width: 4),
+          const Icon(
+            Icons.warning_amber,
+            size: 14,
+            color: AppColors.warning,
+          ),
+        ],
+      ],
+    );
+    if (!source.ajustadoAoMinimo) return content;
+    return Tooltip(
+      message:
+          'O JSON pede ${source.requestedMinutes} min; '
+          'o mínimo é ${PainelSource.minRefreshMinutes} min.',
+      child: content,
     );
   }
 }

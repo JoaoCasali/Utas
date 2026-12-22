@@ -213,4 +213,41 @@ void main() {
     expect(find.text('Painel').hitTestable(), findsOneWidget);
     expect(find.text('B').hitTestable(), findsOneWidget);
   });
+
+  Painel comFonte(Map<String, dynamic> source) => Painel(
+    title: 'PRs abertas',
+    source: PainelSource.fromJson(source),
+    blocks: [
+      PainelBlock.fromJson({'message': 'Nenhuma PR aberta.'}, index: 0),
+    ],
+  );
+
+  testWidgets('fonte válida mostra a periodicidade, sem ícone', (tester) async {
+    await _pump(
+      tester,
+      const Size(1400, 900),
+      painel: comFonte({'type': 'github-prs'}),
+    );
+    expect(find.text('a cada 15 min'), findsOneWidget);
+    expect(find.byIcon(Icons.warning_amber), findsNothing);
+  });
+
+  testWidgets('abaixo do mínimo mostra 5, ícone e tooltip', (tester) async {
+    await _pump(
+      tester,
+      const Size(1400, 900),
+      painel: comFonte({'type': 'github-prs', 'refreshMinutes': 2}),
+    );
+    expect(find.text('a cada 5 min'), findsOneWidget);
+    expect(find.byIcon(Icons.warning_amber), findsOneWidget);
+    expect(
+      find.byTooltip('O JSON pede 2 min; o mínimo é 5 min.'),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('painel estático não mostra a periodicidade', (tester) async {
+    await _pump(tester, const Size(1400, 900));
+    expect(find.textContaining('a cada'), findsNothing);
+  });
 }
