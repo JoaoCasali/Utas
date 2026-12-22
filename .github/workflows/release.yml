@@ -58,6 +58,9 @@ jobs:
       - run: flutter pub get
       - run: flutter build windows --release
 
+      - name: Compilar o utas-scan (comando de terminal)
+        run: dart compile exe bin/utas_scan.dart -o build/windows/x64/runner/Release/utas-scan.exe
+
       - name: Localizar ou instalar o Inno Setup
         shell: pwsh
         run: |
@@ -80,8 +83,31 @@ jobs:
           path: build/installer/Utas-Setup-${{ needs.verificar.outputs.versao }}.exe
           if-no-files-found: error
 
-  build-macos:
+  # O utas-scan do Intel só compila num runner Intel; o do Apple vem do
+  # build-macos, e os dois viram um binário universal com lipo.
+  scan-macos-intel:
     needs: verificar
+    runs-on: macos-15-intel
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+
+      - run: flutter pub get
+      - run: dart compile exe bin/utas_scan.dart -o utas-scan-x86_64
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: utas-scan-x86_64
+          path: utas-scan-x86_64
+          if-no-files-found: error
+
+  build-macos:
+    needs: [verificar, scan-macos-intel]
     runs-on: macos-latest
     env:
       VERSAO: ${{ needs.verificar.outputs.versao }}
@@ -103,6 +129,23 @@ jobs:
           echo "Arquiteturas: $archs"
           case " $archs " in *" x86_64 "*) ;; *) echo "::error::Faltou x86_64 no build do macOS ($archs)"; exit 1;; esac
           case " $archs " in *" arm64 "*) ;; *) echo "::error::Faltou arm64 no build do macOS ($archs)"; exit 1;; esac
+
+      - name: Compilar o utas-scan universal (Apple e Intel)
+        run: |
+          dart compile exe bin/utas_scan.dart -o utas-scan-arm64
+      - uses: actions/download-artifact@v4
+        with:
+          name: utas-scan-x86_64
+          path: scan-intel
+      - name: Juntar o utas-scan e pôr dentro do app
+        run: |
+          lipo -create utas-scan-arm64 scan-intel/utas-scan-x86_64 -output utas-scan
+          chmod +x utas-scan
+          cp utas-scan build/macos/Build/Products/Release/Utas.app/Contents/MacOS/utas-scan
+          archs=$(lipo -archs build/macos/Build/Products/Release/Utas.app/Contents/MacOS/utas-scan)
+          echo "Arquiteturas do utas-scan: $archs"
+          case " $archs " in *" x86_64 "*) ;; *) echo "::error::Faltou x86_64 no utas-scan ($archs)"; exit 1;; esac
+          case " $archs " in *" arm64 "*) ;; *) echo "::error::Faltou arm64 no utas-scan ($archs)"; exit 1;; esac
 
       - name: Gerar o DMG
         run: |
