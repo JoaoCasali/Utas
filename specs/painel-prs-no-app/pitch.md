@@ -207,96 +207,113 @@ R: O painel mantém a última busca boa, avisa o erro e o horário dos dados e t
 
 ## 🔧 Detalhes Técnicos
 
-**Formato da fonte.** Dentro do `"kind": "painel"`, o campo `source` vem no lugar de `blocks`. Por exemplo: `{"kind": "painel", "title": "PRs abertas", "source": {"type": "github-prs", "refreshMinutes": 15, "owner": "minha-org"}}`. O `type` é obrigatório e, por enquanto, só aceita `github-prs`. Um `type` desconhecido é erro de formato, com o campo citado, como os outros erros de `Painel.fromJson`. Os campos `refreshMinutes` (inteiro, padrão 15, mínimo 5) e `owner` (string) são opcionais. `source` e `blocks` são mutuamente exclusivos: exatamente um dos dois é obrigatório, e os dois juntos lançam `FormatException` citando os campos. O modelo guarda o valor pedido e o valor em vigor de `refreshMinutes`, para a interface saber se houve ajuste ao mínimo. Toda carga (timer, F5, reabrir) relê o arquivo e refaz a busca. O schema `schema/utas-painel.schema.json` ganha `source` (com `refreshMinutes` aceitando a partir de 1 e a descrição citando o mínimo de 5 que o app aplica) e troca `required: ["kind", "blocks"]` por um `oneOf` entre `blocks` e `source`.
+**Formato da fonte.** Dentro do `"kind": "painel"`, o campo `source` vem no lugar de `blocks`. Por exemplo: `{"kind": "painel", "title": "PRs abertas", "source": {"type": "github-prs", "refreshMinutes": 15, "owner": "minha-org"}}` (`examples/prs.json` traz a versão mínima). O `type` é obrigatório e só aceita `github-prs`. Um `type` desconhecido lança `FormatException` citando `source.type`. Os campos `refreshMinutes` (inteiro, padrão 15, mínimo 5) e `owner` (string) são opcionais. `source` e `blocks` são mutuamente exclusivos. Os dois juntos lançam `FormatException('painel com source e blocks: use um ou outro')`, e nenhum dos dois continua erro. O modelo é `PainelSource` em `lib/models/painel.dart`, guardado em `Painel.source`. Ele tem `requestedMinutes` (o pedido), `refreshMinutes` (o valor em vigor), `owner` e `ajustadoAoMinimo`. Toda carga (timer, F5, reabrir) relê o arquivo e refaz a busca. O schema `schema/utas-painel.schema.json` tem `source` (com `refreshMinutes` a partir de 1 e a descrição citando o mínimo de 5 que o app aplica) e um `oneOf` entre `blocks` e `source`.
 
-**Regra em Dart puro.** A busca e a montagem do painel ficam numa biblioteca sem `import 'package:flutter/...'`, por exemplo em `lib/github/`, para servir ao app e ao executável de terminal:
+**Regra em Dart puro** (`lib/core/`, sem `import 'package:flutter/...'`, conferido por `test/core/pureza_test.dart`). Serve ao app e ao executável de terminal:
 
-- **Varredura:** porte de `scan()` de `skills/pr-merge-check/scripts/scan.py`. Usa `gh search prs --author @me --state open --limit 100 --json number,repository` (mais `--owner <owner>` quando houver dono), depois `gh pr view <n> -R <repo> --json number,title,url,isDraft,headRefName,baseRefName,mergeable,mergeStateStatus,reviewDecision,statusCheckRollup,comments` e a consulta GraphQL `reviewThreads(first:100)` para contar as threads não resolvidas.
-- **Regras:** as de `classify_checks`, dos `blockers` e de `awaiting_review` portadas literalmente.
-- **Montagem:** porte de `prs_block`/`pr_item`/`reasons`/`LABELS` de `skills/pr-merge-check/scripts/daily.py`, devolvendo um `Painel` de `lib/models/painel.dart` (ou o mapa que `Painel.fromJson` aceita).
-- **Chamada ao `gh`:** fica atrás de uma interface injetável (`Future<String> run(List<String> args)`), para os testes simularem respostas sem rede.
-- **Falha numa PR:** a falha do `gh pr view` ou do GraphQL numa PR vira um item de nível `error` com a mensagem, na seção "Não consegui ler", e fica fora da contagem de impeditivos do `notify`. Hoje o `scan.py` derruba a busca inteira nesse caso.
+- **`gh.dart`:**
+  - `abstract class GhRunner { Future<String> run(List<String> args); }`, injetável nos testes (`test/core/fake_gh.dart`).
+  - `ProcessGhRunner` tenta os caminhos de `candidatosGh()` e chama `Process.run` com `stdoutEncoding`/`stderrEncoding` em UTF-8. Sem isso, o Windows decodifica pela página de código local e estraga os acentos.
+  - `classificarFalhaGh()` transforma a falha em `GhNaoInstalado` ("Instale o GitHub CLI (https://cli.github.com)"), `GhNaoAutenticado` ("Rode `gh auth login`"; reconhecido por `auth login`, `not logged` ou `authentication` no `stderr`) ou `GhFalhou(stderr)`.
+- **`pr_scan.dart`:**
+  - `PrStatus`, com `toJson` nas chaves do antigo `scan.py` e o campo `error`.
+  - `classifyChecks`.
+  - `scanPrs(GhRunner, {String? owner})`:
+    - lista as PRs com `gh search prs --author @me --state open --limit 100 --json number,repository,url` (mais `--owner`);
+    - traz os detalhes de cada uma com `gh pr view <n> -R <repo> --json number,title,url,isDraft,headRefName,baseRefName,mergeable,mergeStateStatus,reviewDecision,statusCheckRollup,comments`;
+    - conta as threads não resolvidas com a consulta GraphQL `reviewThreads(first:100)`.
+  - As regras de impeditivo e de `awaiting_review` são as do `scan.py`, portadas literalmente.
+  - A falha numa PR vira um `PrStatus` com `error`, título "PR #n" e sem `blockers`, e as outras seguem.
+- **`prs_painel.dart`:** `prsBlock`/`prItem`, porte de `prs_block`/`pr_item`/`reasons`/`LABELS` do antigo `daily.py`. Montam as seções "Com impeditivo", "Prontas para merge" e "Aguardando review", e mais "Não consegui ler" (nível `error`, erro na nota) quando há falha. Seções vazias ficam fora, e sem PRs o bloco diz "Nenhuma PR aberta.".
+- **`pasta_padrao.dart`:** `pastaPadrao({exe, home, isMac})` e `garantirPastaPadrao()`.
+- **`notificacao.dart`:** `toastXml`, `macNotifierArgs`, `encontrarUtas`, `protocoloRegistrado` e `notificar` (nunca lança).
+- **`utas_scan.dart`:** `runUtasScan`, a lógica dos subcomandos do executável.
 
-**Achar o `gh`.** No Windows, o PATH herdado basta. No macOS, um app aberto pelo Finder não herda o PATH do shell, então, se `gh` não estiver no PATH, procurar em `/opt/homebrew/bin/gh` e `/usr/local/bin/gh`. As mensagens de erro distinguem "não instalado" (executável não encontrado) de "não autenticado" (saída de `gh auth status` com código diferente de zero ou erro de autenticação no `stderr`).
+**Achar o `gh`.** No Windows, o PATH herdado. No macOS, também `/opt/homebrew/bin/gh` e `/usr/local/bin/gh`, porque um app aberto pelo Finder não herda o PATH do shell.
 
 **App.**
 
-- **Carga:** `DocumentLoader.load` (`lib/services/presentation_loader.dart`) passa a reconhecer o painel com `source`. A carga lê o JSON e, se houver fonte, chama a varredura. O resultado continua sendo um `LoadedPainel`, que ganha a fonte e o horário da busca.
-- **Aba:** em `lib/ui/home_page.dart`, `_PresentationTab` ganha um `Timer` periódico, criado quando a carga traz fonte e cancelado em `_closeTab` e em `dispose`. Também ganha um sinal de "busca em andamento", que impede duas buscas simultâneas. `_reload` refaz a busca e recria o timer.
-- **Falha com dados anteriores:** `_load` hoje mantém o `loaded` anterior e põe o erro em `tab.error`, que `_buildPainel` mostra num `_Banner`. Esse caminho já serve, só precisa incluir no texto o horário dos dados.
-- **Subtítulo:** o horário da busca vai no subtítulo do painel (`_Header` em `lib/ui/painel_view.dart`).
-- **Periodicidade:** o `_Header` ganha, ao lado do `IconButton` de recarregar, um texto "a cada N min" com o intervalo em vigor, só em painel com fonte. Quando o valor pedido for menor que o mínimo, um `Icons.warning_amber` pequeno acompanha o texto, e um `Tooltip` envolve os dois com "O JSON pede X min; o mínimo é 5 min.".
+- **Carga:** `DocumentLoader.load(path, {GhRunner? gh, DateTime Function()? now})` em `lib/services/presentation_loader.dart`. Com `source`, chama `scanPrs` e compõe o painel só com o bloco de PRs, com o título do JSON (ou "PRs abertas") e o subtítulo `dd/MM/yyyy HH:mm`. `LoadedPainel` expõe `source` e `fetchedAt`.
+- **Aba** (`lib/ui/home_page.dart`):
+  - `_PresentationTab` ganhou `Timer? refresh` e `busy`. O timer é recriado depois de cada carga com fonte, e F5, Ctrl+R e o botão passam por `_load`, o que reinicia a contagem.
+  - Um `_load` com `busy` ligado é ignorado.
+  - `_closeTab` e `dispose` cancelam os timers.
+  - A `HomePage` recebe `GhRunner? gh`, para os testes.
+- **Falha com dados anteriores:** o `loaded` anterior fica, e o banner diz "Não consegui atualizar: <erro>. Dados de HH:MM.". Na primeira busca, o erro (com a mensagem de ação) aparece no lugar do painel.
+- **Periodicidade:** o `_Header` de `lib/ui/painel_view.dart` lê `painel.source`. Antes do botão de recarregar, mostra "a cada N min" (`AppColors.textMuted`). Com `ajustadoAoMinimo`, mostra também um `Icons.warning_amber` de 14 px, e um `Tooltip` "O JSON pede X min; o mínimo é 5 min." envolve os dois.
 
-**Pasta padrão.** A resolução da pasta fica na biblioteca pura, para o app e o executável de terminal concordarem:
+**Pasta padrão.**
 
-- **Windows:** `<pasta do executável>\paineis`, a partir de `Platform.resolvedExecutable`. O `utas.exe` e o `utas-scan.exe` ficam na mesma pasta, `{app}`. Em Debug, a pasta fica dentro de `build/`, o que é aceitável.
-- **macOS:** `$HOME/Library/Application Support/Utas/paineis`. O app roda sem sandbox, então esse é o caminho real.
+- **Windows:** `<pasta do executável>\paineis`, a partir de `Platform.resolvedExecutable`. O `utas.exe` e o `utas-scan.exe` ficam na mesma pasta, `{app}`. Em Debug, a pasta fica dentro de `build/`.
+- **macOS:** `$HOME/Library/Application Support/Utas/paineis`.
 
-O `openFiles` de `_pickFiles` (`lib/ui/home_page.dart`) recebe `initialDirectory` com essa pasta, criada antes com `Directory.create(recursive: true)`. O `{localappdata}\Programs\Utas` é gravável pelo usuário (instalação sem administrador). O `utas.iss` não precisa de `[UninstallDelete]` nem de `[Dirs]`.
+O `lib/main.dart` cria a pasta ao abrir o app. O `openFiles` de `_pickFiles` recebe `initialDirectory: await garantirPastaPadrao()`. O `utas.iss` só ganhou um comentário: a pasta não é do instalador e sobrevive a reinstalar e desinstalar.
 
-**Executável de terminal.**
+**Executável de terminal** (`bin/utas_scan.dart`, compilado com `dart compile exe` dentro do próprio pacote Flutter, sem precisar do pacote separado do plano B). Ele fixa `stdout` e `stderr` em UTF-8 e repassa os argumentos a `runUtasScan`.
 
-- **Entrada:** um `bin/utas_scan.dart` no mesmo pacote, compilado com `dart compile exe` para `utas-scan` (`utas-scan.exe` no Windows). Ele só importa a biblioteca pura e `dart:io`.
-- **Subcomandos:**
-  - `utas-scan prs [--owner X]` imprime o JSON da varredura em `stdout`, nos campos do `scan.py` atual: `repo`, `number`, `title`, `url`, `branch`, `base`, `mergeable`, `merge_state`, `review_decision`, `unresolved_threads`, `failed_checks`, `pending_checks`, `blockers`, `awaiting_review`. A entrada com falha ganha um campo `error`.
-  - `utas-scan notify <painel.json>` lê a fonte do JSON, varre e notifica.
-  - `utas-scan pasta` imprime o caminho da pasta padrão (e a cria).
-- **Saída:** código diferente de zero em falha.
+- **`utas-scan prs [--owner X]`:** imprime a lista em JSON (`repo`, `number`, `title`, `url`, `branch`, `base`, `mergeable`, `merge_state`, `review_decision`, `unresolved_threads`, `failed_checks`, `pending_checks`, `blockers`, `awaiting_review` e, na falha, `error`). Sai com 0, ou com 1 e a mensagem no `stderr`.
+- **`utas-scan notify <painel.json>`:** lê a `source` do JSON, varre e notifica "N PR(s) com impeditivo de M abertas" ou "Nenhum impeditivo em M PR(s) abertas". As PRs ilegíveis não contam como impeditivo, e a falha também vira notificação.
+- **`utas-scan pasta`:** cria a pasta padrão e imprime o caminho.
+- **Sem argumento ou com subcomando inválido:** mostra o uso e sai com 64.
 - **Notificação:**
-  - Windows: porte de `notify`/`toast_xml` de `daily.py` (PowerShell com o XML do toast em variável de ambiente). O `launch` aponta para `utas:<caminho do JSON>`, com o percent-encoding de `utas_url` e só se `HKCU\Software\Classes\utas` existir.
-  - macOS: porte de `mac_notifier_args` (`terminal-notifier` com `-execute "<Utas> <caminho>"`).
-- **Instância única:** o executável não toca na porta de `lib/services/single_instance.dart`, que é do app gráfico.
+  - Windows: toast pelo PowerShell, com o XML na variável `UTAS_TOAST` e o título "Utas". O `launch="utas:<caminho codificado>"` só entra se `HKCU\Software\Classes\utas` existir.
+  - macOS: `terminal-notifier`, com `-execute` só quando o Utas é encontrado (também ao lado do `utas-scan`).
+- **Instância única:** o executável não usa `SingleInstance`.
 
-**Build e instaladores.**
+**Build e instaladores** (`.github/workflows/release.yml`).
 
-- **CI:** `.github/workflows/release.yml` ganha o `dart compile exe bin/utas_scan.dart` nos jobs `build-windows` e `build-macos`.
-- **Windows:** `windows/installer/utas.iss` copia o `utas-scan.exe` para `{app}`, que já entra no PATH.
-- **macOS:** o executável vai para `Utas.app/Contents/MacOS/utas-scan`, e o README ensina o symlink, como já faz com o `utas`. O `dart compile exe` gera só a arquitetura da máquina, então o CI compila o `utas-scan` num runner arm64 e num Intel (por exemplo, `macos-latest` e `macos-13`), junta os dois com `lipo -create` e confere com `lipo -archs`, como já faz com o app.
-
-**Verificar no início da implementação**, antes do resto:
-
-1. **Compilação a partir do pacote Flutter:** `dart compile exe bin/utas_scan.dart` precisa funcionar com o `pubspec.yaml` que depende do Flutter, desde que a entrada não importe nada do Flutter. Plano B: mover a biblioteca pura e a entrada para um pacote Dart separado no repositório (por exemplo, `packages/utas_core`), usado pelo app como dependência de caminho.
-2. **Janelas de console piscando no Windows:** o app gráfico chamar o `gh` por `Process.run` pode abrir uma janela de console a cada chamada. Plano B: chamar o `gh` por um processo que não cria janela, por exemplo com `runInShell: false` e conferindo o comportamento, ou um auxiliar nativo com `CREATE_NO_WINDOW`. A busca só é aceita se não piscar nada.
+- **`build-windows`:** compila `build/windows/x64/runner/Release/utas-scan.exe` antes do ISCC. O curinga do `[Files]` do `utas.iss` já o leva para `{app}`.
+- **Job `scan-macos-intel`** (`macos-15-intel`, porque o `macos-13` foi aposentado): compila `utas-scan-x86_64` e o envia como artefato.
+- **`build-macos`:** compila o arm64, junta os dois com `lipo -create` em `Utas.app/Contents/MacOS/utas-scan` antes do DMG e confere com `lipo -archs`.
 
 **Skill de exemplo** (`skills/pr-merge-check/`).
 
-- **Removidos:** `scripts/scan.py` e `scripts/daily.py`, com os testes deles em `tests/test_daily.py`.
-- **Cards:** `scripts/cards.py` fica, com o bloco **Configuração** de placeholders, o `--check` e o fluxo "Primeiro uso" do `SKILL.md`. A montagem do bloco de cards (`cards_block`/`card_item`, hoje em `daily.py`) vai para o `cards.py`. Ele ganha um modo que grava um painel estático completo (`kind: painel`, `blocks` com o bloco de cards) num arquivo próprio, por exemplo `cards.json` na pasta padrão, reescrito inteiro a cada execução. Sem cards (`CARDS_ENABLED = False`), não grava nada e apaga o arquivo de destino se ele existir. Os testes de cards de `test_daily.py` vão para um teste próprio do `cards.py`.
-- **Comandos novos no `SKILL.md`:**
-  - descobrir a pasta com `utas-scan pasta` e criar nela o JSON com fonte (por exemplo, `prs.json`) se ele não existir;
-  - com cards ligados, rodar o `cards.py` para gravar o `cards.json`;
-  - abrir com `utas <prs.json>` ou, com cards, `utas <prs.json> <cards.json>` (a instância única já reaproveita e recarrega as abas abertas);
-  - ler `utas-scan prs` para o resumo;
-  - agendar só o `utas-scan notify <prs.json>`.
-- **Mantidos:** a seção "Pontos que enganam" e as regras de resposta.
-- **Fora do escopo:** a cópia local em `.claude/skills/pr-merge-check/`, que é do usuário.
+- **Removidos:** `scripts/scan.py`, `scripts/daily.py` e `tests/test_daily.py`.
+- **`scripts/cards.py`:**
+  - recebeu a montagem do bloco de cards;
+  - `--write <json>` (`write_painel`) grava um painel estático completo (`kind: painel`, `blocks` com o bloco de cards) reescrito inteiro, e uma falha da conferência vira `message` no bloco;
+  - sem configuração, o título é "Cards";
+  - com os cards desligados, não grava nada e apaga o arquivo de destino;
+  - o `--check` continua.
+  - Os testes estão em `tests/test_cards.py`.
+- **`SKILL.md`:**
+  - primeiro uso com `utas-scan pasta`, a criação de `prs.json` com a fonte (perguntando o dono) e a pergunta do board;
+  - como rodar: `cards.py --write <pasta>/cards.json` quando houver cards, `utas <prs.json> [<cards.json>]` e `utas-scan prs` para o resumo;
+  - aviso diário só com `utas-scan notify <prs.json>`, no launchd e no Agendador de Tarefas.
+- **Fora do escopo:** a cópia local em `.claude/skills/pr-merge-check/`.
 
 **Testes.**
 
-- **Dart:** a varredura com o `gh` simulado (cada impeditivo, aguardando review, CI pendente, falha numa PR, filtro por dono), a montagem do painel (seções omitidas, mensagem sem PRs, etiquetas só no impeditivo), o parse da `source` (padrão, mínimo, `type` desconhecido, `blocks` dispensado, fonte com `blocks` recusada), a periodicidade no cabeçalho (texto, ícone e tooltip só abaixo do mínimo, ausente sem fonte), a resolução da pasta padrão, o XML do toast e a codificação do endereço `utas:`.
-- **Python:** só os testes do `cards.py` ficam, incluindo a gravação do `cards.json` como painel válido e a remoção do arquivo com os cards desligados.
+- **Dart:**
+  - em `test/core/`: `gh_test`, `pr_scan_test`, `prs_painel_test`, `pasta_padrao_test`, `notificacao_test`, `utas_scan_test` e `pureza_test`;
+  - parse da fonte em `test/presentation_loader_test.dart`;
+  - periodicidade em `test/painel_view_test.dart`;
+  - abas, timer, F5, falhas e fechamento em `test/painel_fonte_test.dart`.
+- **Python:** `skills/pr-merge-check/tests/test_cards.py`.
 
 ### Arquivos Relevantes
 
 | Arquivo | Contexto |
 | ------- | -------- |
-| `skills/pr-merge-check/scripts/scan.py` | Regra atual das PRs (impeditivos, CI, aguardando review), a ser portada e removida |
-| `skills/pr-merge-check/scripts/daily.py` | Montagem do painel, rótulos, toast e notificação do macOS, a portar e remover |
-| `skills/pr-merge-check/scripts/cards.py` | Conferência de cards opcional, que passa a gravar o próprio painel de cards |
-| `skills/pr-merge-check/SKILL.md` | Skill de exemplo, reescrita para o novo fluxo, mantendo o "Primeiro uso" dos cards |
-| `skills/pr-merge-check/tests/test_daily.py` | Testes em Python: os de cards migram, os demais servem de referência para os testes em Dart |
-| `lib/models/painel.dart` | `Painel.fromJson`: passa a aceitar `source` e a dispensar `blocks` com ela |
-| `lib/services/presentation_loader.dart` | `DocumentLoader.load` e `LoadedPainel`: carga com busca |
-| `lib/ui/home_page.dart` | `_PresentationTab`, `_load`, `_reload`, `_closeTab`, `_buildPainel` (banner de erro) e `_pickFiles` (pasta inicial): timer, recarga e pasta padrão |
-| `lib/ui/painel_view.dart` | `_Header` com subtítulo, botão de recarregar e, agora, o texto da periodicidade |
-| `lib/services/utas_uri.dart` | Codificação do endereço `utas:` usada no clique da notificação |
-| `lib/services/single_instance.dart` | Instância única do app gráfico, que o executável de terminal não deve usar |
-| `lib/main.dart` | Entrada do app gráfico; não muda, a entrada nova é a do executável de terminal |
-| `schema/utas-painel.schema.json` | Ganha `source`, exclusivo com `blocks` |
-| `examples/painel.json` | Painel estático de exemplo; ganha a companhia de um exemplo com fonte |
-| `pubspec.yaml` | Pacote onde entra `bin/utas_scan.dart` |
-| `.github/workflows/release.yml` | Build do executável de terminal nos dois sistemas e checagem de arquitetura do macOS |
-| `windows/installer/utas.iss` | Cópia do `utas-scan.exe` para a pasta do app, que já está no PATH; a desinstalação preserva a pasta `paineis` |
-| `scripts/registrar-protocolo.ps1` | Registro do `utas:` em builds sem instalador, necessário para o clique no toast |
-| `test/painel_view_test.dart`, `test/presentation_loader_test.dart`, `test/utas_uri_test.dart` | Testes existentes do painel, da carga e do endereço `utas:`, a estender |
-| `README.md` | Documentação da fonte, do comando de terminal e do agendamento |
+| `lib/core/gh.dart` | `GhRunner`, `ProcessGhRunner` (UTF-8, localização do `gh`) e as falhas com mensagem de ação |
+| `lib/core/pr_scan.dart` | `PrStatus`, `classifyChecks` e `scanPrs`: a regra das PRs |
+| `lib/core/prs_painel.dart` | Montagem do bloco "PRs abertas", com as seções e "Não consegui ler" |
+| `lib/core/pasta_padrao.dart` | Pasta padrão por sistema |
+| `lib/core/notificacao.dart` | Toast do Windows, `terminal-notifier` do macOS e o endereço `utas:` |
+| `lib/core/utas_scan.dart` | Subcomandos `prs`, `notify` e `pasta` |
+| `bin/utas_scan.dart` | Entrada do executável `utas-scan` |
+| `lib/models/painel.dart` | `PainelSource` e a exclusividade entre `source` e `blocks` |
+| `lib/services/presentation_loader.dart` | `DocumentLoader.load` com busca; `LoadedPainel` com `source` e `fetchedAt` |
+| `lib/ui/home_page.dart` | Timer e `busy` por aba, banner com a hora dos dados, `_pickFiles` na pasta padrão |
+| `lib/ui/painel_view.dart` | `_Header` com "a cada N min", ícone e tooltip |
+| `lib/main.dart` | Cria a pasta padrão ao abrir o app |
+| `lib/services/utas_uri.dart` | `pathFromUtasArg`, a volta do endereço `utas:` do clique na notificação |
+| `schema/utas-painel.schema.json` | `source`, exclusiva com `blocks` (`oneOf`) |
+| `examples/prs.json` | Painel com fonte de PRs, ao lado do estático `examples/painel.json` |
+| `.github/workflows/release.yml` | `utas-scan` no Windows e universal no macOS (`scan-macos-intel` + `lipo`) |
+| `windows/installer/utas.iss` | Copia o `utas-scan.exe` pelo curinga; a pasta `paineis` não é do instalador |
+| `skills/pr-merge-check/scripts/cards.py` | Conferência de cards opcional, com `--write` do painel de cards |
+| `skills/pr-merge-check/SKILL.md` | Skill de exemplo no novo fluxo |
+| `skills/pr-merge-check/tests/test_cards.py` | Testes dos cards |
+| `test/core/`, `test/painel_fonte_test.dart`, `test/painel_view_test.dart`, `test/presentation_loader_test.dart` | Testes da regra, da carga, do cabeçalho e das abas |
+| `README.md` | Fonte de PRs, pasta padrão, `utas-scan` e agendamento |
