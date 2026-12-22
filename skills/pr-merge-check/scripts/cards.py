@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+import datetime
 import glob
 import json
 import os
@@ -10,12 +11,12 @@ from concurrent.futures import ThreadPoolExecutor
 # --- Configuração -----------------------------------------------------------
 # Esta é uma skill de exemplo. Os valores <ENTRE_SINAIS> são placeholders que a
 # IA preenche com o usuário no primeiro uso (veja "Primeiro uso" no SKILL.md).
-# Enquanto houver placeholder, a conferência dos cards não roda: o painel sai só
-# com o bloco de PRs e um aviso para configurar.
+# Enquanto houver placeholder, a conferência dos cards não roda: o painel de
+# cards sai só com um aviso para configurar.
 
 # True para conferir os cards de um board do GitHub Projects; False para desligar.
 CARDS_ENABLED = "<SIM_OU_NAO>"
-# Título do bloco de cards no painel. Ex.: "Cards do time".
+# Título do painel (e do bloco) de cards. Ex.: "Cards do time".
 BOARD_TITLE = "<TITULO_DO_BLOCO>"
 # Dono (org ou usuário) do board e dos repositórios. Ex.: "minha-org".
 ORG = "<ORG_DO_GITHUB>"
@@ -185,13 +186,106 @@ def scan_cards():
     return [inspect(c, index) for c in cards]
 
 
-if __name__ == "__main__":
-    if "--check" in sys.argv:
+# --- Montagem do painel (funções puras: dados dos cards -> dicionário do painel) ---
+
+def section(title, level, items, build):
+    if not items:
+        return None
+    return {"title": title, "level": level, "items": [build(i) for i in items]}
+
+
+def card_item(c):
+    overline = c["status"]
+    if c["expected"] and c["expected"] != c["status"]:
+        overline += f" → devia estar em {c['expected']}"
+    details = [{"text": f"{p['repo']} #{p['number']} — {p['state']}", "url": p["url"]} for p in c["prs"]]
+    details += [{"text": f"branch {b}"} for b in c["branches"]]
+    return {
+        "overline": overline,
+        "title": f"{c['title']} (#{c['number']})",
+        "url": c["url"],
+        "level": "warning" if c["level"] == "weak" else c["level"],
+        "note": c["reason"],
+        "details": details,
+    }
+
+
+def cards_block(cards, error):
+    block = {"title": "Cards", "subtitle": None}
+    if not pending_config():
+        block = {"title": BOARD_TITLE, "subtitle": f"{COL_DEV} e {COL_REVIEW}"}
+    if error:
+        block["message"] = f"Não consegui validar os cards: {error[:200]}"
+        return block
+    sections = [
+        section("Coluna errada", "error", [c for c in cards if c["level"] == "error"], card_item),
+        section("Para conferir", "warning", [c for c in cards if c["level"] == "weak"], card_item),
+        section("Coluna certa", "ok", [c for c in cards if c["level"] == "ok"], card_item),
+    ]
+    sections = [s for s in sections if s]
+    if sections:
+        block["sections"] = sections
+    else:
+        block["message"] = "Nenhum card seu nessas colunas."
+    return block
+
+
+def build_painel(cards, error, now):
+    block = cards_block(cards, error)
+    return {
+        "kind": "painel",
+        "title": block["title"],
+        "subtitle": f"{now:%d/%m/%Y %H:%M}",
+        "blocks": [block],
+    }
+
+
+def load_cards():
+    """(cards, erro): a conferência dos cards nunca levanta exceção.
+    (None, None) quando ela está desligada (CARDS_ENABLED = False)."""
+    if CARDS_ENABLED is False:
+        return None, None
+    try:
+        return scan_cards(), None
+    except Exception as ex:  # noqa: BLE001 - qualquer falha dos cards vira mensagem no painel
+        return [], str(ex)
+
+
+def write_painel(path, now=None):
+    """Grava o painel de cards inteiro em `path`. Com os cards desligados, não grava e
+    apaga o arquivo se ele existir. Devolve True se gravou."""
+    cards, error = load_cards()
+    if cards is None and error is None:
+        if os.path.lexists(path):
+            os.remove(path)
+        return False
+    painel = build_painel(cards, error, now or datetime.datetime.now())
+    os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(painel, f, ensure_ascii=False, indent=2)
+    return True
+
+
+def main(argv):
+    if "--check" in argv:
         # Usado no primeiro uso: lista o que falta configurar (código 3) ou diz que está pronto.
         missing = pending_config()
         if missing:
             print("PENDENTE: " + ", ".join(missing))
-            sys.exit(3)
+            return 3
         print("CONFIGURADA" if CARDS_ENABLED else "CONFIGURADA (cards desligados)")
-        sys.exit(0)
+        return 0
+    if "--write" in argv:
+        i = argv.index("--write")
+        if i + 1 >= len(argv):
+            print("Uso: cards.py --write <painel.json>", file=sys.stderr)
+            return 64
+        path = argv[i + 1]
+        print(path if write_painel(path) else "Cards desligados: nada gravado.")
+        return 0
     json.dump(scan_cards(), sys.stdout, ensure_ascii=False, indent=2)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
