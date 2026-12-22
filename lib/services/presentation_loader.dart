@@ -3,6 +3,9 @@ import 'dart:io';
 
 import 'package:path/path.dart' as p;
 
+import '../core/gh.dart';
+import '../core/pr_scan.dart';
+import '../core/prs_painel.dart';
 import '../models/painel.dart';
 import '../models/presentation.dart';
 
@@ -17,7 +20,17 @@ sealed class LoadedDocument {
 class LoadedPainel extends LoadedDocument {
   final Painel painel;
 
-  const LoadedPainel({required super.jsonPath, required this.painel});
+  /// Fonte de dados do JSON, se ele tiver uma.
+  PainelSource? get source => painel.source;
+
+  /// Hora da busca, quando o painel vem de uma fonte.
+  final DateTime? fetchedAt;
+
+  const LoadedPainel({
+    required super.jsonPath,
+    required this.painel,
+    this.fetchedAt,
+  });
 }
 
 /// Apresentação carregada do disco, com os arquivos de código já lidos
@@ -63,10 +76,21 @@ class ResolvedStep {
   });
 }
 
+/// `dd/MM/yyyy HH:mm`.
+String formatarDataHora(DateTime d) {
+  String two(int n) => n.toString().padLeft(2, '0');
+  return '${two(d.day)}/${two(d.month)}/${d.year} ${two(d.hour)}:${two(d.minute)}';
+}
+
 /// Lê o JSON uma vez e despacha pelo campo `kind`: ausente ou `apresentacao`
 /// → apresentação; `painel` → painel.
 class DocumentLoader {
-  static Future<LoadedDocument> load(String jsonPath) async {
+  /// [gh] e [now] existem para os testes.
+  static Future<LoadedDocument> load(
+    String jsonPath, {
+    GhRunner? gh,
+    DateTime Function()? now,
+  }) async {
     final (absJson, decoded) = await _readJson(jsonPath);
     final kind = decoded['kind'];
     switch (kind) {
@@ -74,8 +98,29 @@ class DocumentLoader {
       case 'apresentacao':
         return PresentationLoader._fromMap(absJson, decoded);
       case 'painel':
+        final painel = Painel.fromJson(decoded);
+        final source = painel.source;
+        if (source == null) {
+          return LoadedPainel(jsonPath: absJson, painel: painel);
+        }
+        final prs = await scanPrs(
+          gh ?? const ProcessGhRunner(),
+          owner: source.owner,
+        );
+        final fetchedAt = (now ?? DateTime.now)();
+        final title = decoded['title'];
         return LoadedPainel(
-            jsonPath: absJson, painel: Painel.fromJson(decoded));
+          jsonPath: absJson,
+          fetchedAt: fetchedAt,
+          painel: Painel(
+            title: title is String && title.trim().isNotEmpty
+                ? title
+                : 'PRs abertas',
+            subtitle: formatarDataHora(fetchedAt),
+            source: source,
+            blocks: [PainelBlock.fromJson(prsBlock(prs), index: 0)],
+          ),
+        );
       default:
         throw FormatException('"kind" desconhecido: $kind');
     }
