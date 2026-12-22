@@ -7,6 +7,9 @@ import 'package:flutter/services.dart';
 import 'package:markdown_widget/markdown_widget.dart';
 import 'package:path/path.dart' as p;
 
+import '../core/gh.dart';
+import '../core/pasta_padrao.dart';
+import '../models/painel.dart';
 import '../services/presentation_loader.dart';
 import 'app_colors.dart';
 import 'code_view.dart';
@@ -18,7 +21,15 @@ class HomePage extends StatefulWidget {
   /// Caminhos enviados por outras instâncias do Utas; cada um vira uma aba.
   final Stream<List<String>>? openRequests;
 
-  const HomePage({super.key, this.initialPaths = const [], this.openRequests});
+  /// Executor do GitHub CLI; os testes passam um falso.
+  final GhRunner? gh;
+
+  const HomePage({
+    super.key,
+    this.initialPaths = const [],
+    this.openRequests,
+    this.gh,
+  });
 
   @override
   State<HomePage> createState() => _HomePageState();
@@ -32,6 +43,12 @@ class _PresentationTab {
   String? error;
   bool loading = false;
   int index = 0;
+
+  /// Atualização automática dos painéis com fonte.
+  Timer? refresh;
+
+  /// Há uma carga em andamento: uma nova é ignorada.
+  bool busy = false;
 
   _PresentationTab(this.path);
 
@@ -68,6 +85,9 @@ class _HomePageState extends State<HomePage> {
   @override
   void dispose() {
     _requests?.cancel();
+    for (final tab in _tabs) {
+      tab.refresh?.cancel();
+    }
     super.dispose();
   }
 
@@ -90,12 +110,15 @@ class _HomePageState extends State<HomePage> {
   }
 
   Future<void> _load(_PresentationTab tab, {bool keepIndex = false}) async {
+    if (tab.busy) return;
+    tab.busy = true;
+    tab.refresh?.cancel();
     setState(() {
       tab.loading = true;
       tab.error = null;
     });
     try {
-      final loaded = await DocumentLoader.load(tab.path);
+      final loaded = await DocumentLoader.load(tab.path, gh: widget.gh);
       if (!mounted || !_tabs.contains(tab)) return;
       setState(() {
         tab.loaded = loaded;
@@ -108,16 +131,43 @@ class _HomePageState extends State<HomePage> {
       });
     } catch (e) {
       if (!mounted || !_tabs.contains(tab)) return;
+      final previous = tab.loaded;
       setState(() {
-        tab.error = 'Erro ao abrir ${tab.path}\n\n$e';
+        tab.error = previous is LoadedPainel && previous.fetchedAt != null
+            ? 'Não consegui atualizar: $e. '
+                'Dados de ${_hhmm(previous.fetchedAt!)}.'
+            : 'Erro ao abrir ${tab.path}\n\n$e';
         tab.loading = false;
       });
+    } finally {
+      tab.busy = false;
+      if (mounted && _tabs.contains(tab)) _scheduleRefresh(tab);
     }
+  }
+
+  static String _hhmm(DateTime d) =>
+      '${d.hour.toString().padLeft(2, '0')}:'
+      '${d.minute.toString().padLeft(2, '0')}';
+
+  /// Recria o timer da aba, se o painel dela tem fonte.
+  void _scheduleRefresh(_PresentationTab tab) {
+    tab.refresh?.cancel();
+    tab.refresh = null;
+    final loaded = tab.loaded;
+    final PainelSource? source = loaded is LoadedPainel ? loaded.source : null;
+    if (source == null) return;
+    tab.refresh = Timer(
+      Duration(minutes: source.refreshMinutes),
+      () => _load(tab, keepIndex: true),
+    );
   }
 
   Future<void> _pickFiles() async {
     const group = XTypeGroup(label: 'JSON do Utas', extensions: ['json']);
-    final files = await openFiles(acceptedTypeGroups: [group]);
+    final files = await openFiles(
+      acceptedTypeGroups: [group],
+      initialDirectory: await garantirPastaPadrao(),
+    );
     for (final file in files) {
       _open(file.path);
     }
@@ -130,6 +180,7 @@ class _HomePageState extends State<HomePage> {
 
   void _closeTab(int i) {
     if (i < 0 || i >= _tabs.length) return;
+    _tabs[i].refresh?.cancel();
     setState(() {
       _tabs.removeAt(i);
       if (i < _active || _active >= _tabs.length) _active--;

@@ -2,6 +2,8 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 
+import 'core/gh.dart';
+import 'core/pasta_padrao.dart';
 import 'services/single_instance.dart';
 import 'services/utas_uri.dart';
 import 'ui/app_colors.dart';
@@ -24,6 +26,7 @@ Future<void> main(List<String> args) async {
   // segunda instância sai sem nunca mostrar a sua.
   if (await SingleInstance.forwardToRunning(initialPaths)) exit(0);
   final instance = await SingleInstance.listen();
+  await garantirPastaPadrao();
 
   runApp(UtasApp(
     initialPaths: initialPaths,
@@ -37,7 +40,15 @@ class UtasApp extends StatelessWidget {
   /// Caminhos vindos de outras instâncias, que viram abas.
   final Stream<List<String>>? openRequests;
 
-  const UtasApp({super.key, this.initialPaths = const [], this.openRequests});
+  /// Executor do GitHub CLI; os testes passam um falso.
+  final GhRunner? gh;
+
+  const UtasApp({
+    super.key,
+    this.initialPaths = const [],
+    this.openRequests,
+    this.gh,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -68,7 +79,11 @@ class UtasApp extends StatelessWidget {
         ),
         useMaterial3: true,
       ),
-      home: HomePage(initialPaths: initialPaths, openRequests: openRequests),
+      home: HomePage(
+        initialPaths: initialPaths,
+        openRequests: openRequests,
+        gh: gh,
+      ),
     );
   }
 }
