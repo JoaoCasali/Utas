@@ -169,6 +169,8 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
+          # Só os instaladores: o utas-scan-x86_64 é peça do DMG, não vai na Release.
+          pattern: instalador-*
           path: arquivos
           merge-multiple: true
 
