@@ -1,3 +1,4 @@
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
 /// Paleta única do app, inspirada no visual do Warp: fundo neutro escuro,
