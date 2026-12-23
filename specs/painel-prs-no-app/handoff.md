@@ -112,7 +112,7 @@ Para subir o app em debug, use a skill `levantar-ambiente` com o JSON a testar. 
 
 - **Não visto rodando:** a ausência de janela de console no Windows Release, o toast e o clique, o instalador (ISCC) e o CI do macOS (universal com `lipo`). Tudo isso está na verificação manual acima.
 - **Cópia local da skill:** `.claude/skills/pr-merge-check/` continua com `scan.py` e `daily.py` antigos. Ela é do usuário e ficou fora do escopo. Se ela for atualizada a partir do exemplo, os 11 avisos de ruff que ela tem hoje somem junto.
-- **Cota da API:** cada busca faz cerca de duas consultas por PR, e o intervalo mínimo de 5 minutos foi pensado para a cota do GitHub. Muitas abas com fonte abertas ao mesmo tempo somam as consultas.
+- **Cota da API:** cada busca faz cerca de duas consultas por PR (até 6 PRs ao mesmo tempo), e o intervalo mínimo de 5 minutos foi pensado para a cota do GitHub. Muitas abas com fonte abertas ao mesmo tempo somam as consultas.
 
 ## Decisões
 
@@ -133,3 +133,6 @@ Para subir o app em debug, use a skill `levantar-ambiente` com o JSON a testar. 
 - **2026-12-22 · review C1.2** — Rodada 2 sem problemas; o bug C1.1 (codificação da saída do `gh`) está corrigido e conferido pelo `/implementar` no `utas-scan prs` (nenhum acento trocado). (fluxo)
 - **2026-12-22 · documentar** — O `dart compile exe` funcionou dentro do pacote Flutter (subtarefa 1) → o plano B (`packages/utas_core`) não foi usado; o pitch passou a descrever `lib/core/` e o `bin/` no próprio pacote. (fluxo)
 - **2026-12-22 · commit** — As remoções de `scan.py`, `daily.py` e `test_daily.py`, que o executar deixou no índice, entraram no commit `ea7b988` ("Adiciona a chamada ao GitHub CLI…") em vez do commit dos cards; como o fluxo não usa `--amend` nem `rebase`, o histórico ficou assim e o desvio fica registrado aqui. Num squash merge isso não aparece. (fluxo)
+- **2026-12-23 · ajustes após teste manual** — "a cada N min" passou para dentro do botão de recarregar, na borda direita; os blocos de PRs e de cards perderam o título repetido; as PRs são lidas em paralelo (com 23 PRs, a leitura em série levava cerca de 30 s). (usuário)
+- **2026-12-23 · ajustes após teste manual** — Os cards se ligam às PRs pela issue no GitHub, e não mais só pelos pitches: sem a pasta das specs na máquina, nenhum card achava as PRs. O `cards.py` também passou a ler a saída do `gh` em UTF-8 (no Windows, "Revisão" chegava corrompido e a coluna sumia). (usuário)
+- **2026-12-23 · ajustes após teste manual** — PRs e cards passaram a kanban (`"layout": "kanban"` no JSON de painel). Rascunho não tem coluna própria: fica em "Com impeditivo", em amarelo e com a etiqueta "em rascunho". (usuário)

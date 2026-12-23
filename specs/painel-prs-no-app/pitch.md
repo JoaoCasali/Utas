@@ -28,7 +28,7 @@ A skill de exemplo deixa de precisar de Python para as PRs. A conferência de ca
 
 O JSON de painel pode trazer uma fonte do tipo "PRs do GitHub" no lugar dos blocos prontos. Um painel tem uma fonte ou blocos prontos, nunca os dois: um JSON com os dois é recusado com erro de formato. Opcionalmente, ela traz o intervalo de atualização em minutos e o dono (org ou usuário) das PRs. Sem dono, entram todas as PRs abertas de quem está autenticado no GitHub CLI. Com dono, entram só as dos repositórios dele.
 
-O painel gerado tem o mesmo formato do painel da skill hoje: um bloco "PRs abertas" com as seções "Com impeditivo", "Prontas para merge" e "Aguardando review", e seções vazias são omitidas. Cada PR mostra o repositório, o título com o número, a branch e a base, e o link. As PRs com impeditivo mostram também as etiquetas do motivo. Sem nenhuma PR aberta, o bloco mostra "Nenhuma PR aberta.". O subtítulo mostra a data e a hora da última busca.
+O painel gerado é um kanban de duas colunas: "Com impeditivo" e "Sem impeditivo", esta separada em "Prontas para merge" e "Aguardando review". As colunas aparecem mesmo vazias. Uma PR em rascunho fica em "Com impeditivo", em amarelo e com a etiqueta "em rascunho". Cada PR mostra o repositório, o título com o número, a branch e a base, e o link. As PRs com impeditivo mostram também as etiquetas do motivo. Sem nenhuma PR aberta, o bloco mostra "Nenhuma PR aberta.". O subtítulo mostra a data e a hora da última busca.
 
 As regras são as da skill:
 
@@ -42,15 +42,15 @@ As regras são as da skill:
 - **Aguardando review:** a PR sem impeditivo cuja revisão ainda não foi decidida. Não é um problema.
 - **CI rodando:** não é impeditivo.
 
-Se a leitura de uma PR falhar, ela aparece numa quarta seção, "Não consegui ler", com o erro, e as outras saem normalmente. Essa seção só aparece quando há alguma falha e não conta como impeditivo.
+Se a leitura de uma PR falhar, ela aparece numa terceira coluna, "Não consegui ler", com o erro, e as outras saem normalmente. Essa coluna só aparece quando há alguma falha e não conta como impeditivo.
 
 **Definição de pronto:**
 
-- [ ] Abrir um JSON com a fonte de PRs mostra o painel com as PRs abertas, separadas nas três seções, com etiquetas só nas que têm impeditivo.
+- [ ] Abrir um JSON com a fonte de PRs mostra o painel com as PRs abertas, separadas nas duas colunas do kanban, com etiquetas só nas que têm algo a resolver.
 - [ ] Cada impeditivo listado acima aparece com a etiqueta certa, e uma PR aguardando aprovação cai em "Aguardando review", não em "Com impeditivo".
 - [ ] Com dono na fonte, só aparecem as PRs dos repositórios dele.
 - [ ] Sem PRs abertas, o bloco mostra "Nenhuma PR aberta.".
-- [ ] Uma PR cuja leitura falha aparece na seção "Não consegui ler", com o erro, e as demais aparecem normalmente nas suas seções.
+- [ ] Uma PR cuja leitura falha aparece na coluna "Não consegui ler", com o erro, e as demais aparecem normalmente nas suas colunas.
 - [ ] Um JSON de painel com blocos prontos e sem fonte abre exatamente como hoje.
 - [ ] Um JSON com fonte e blocos prontos ao mesmo tempo não abre, e o erro diz que o painel deve ter um ou outro.
 - [ ] O JSON com a fonte não contém credenciais, e o mesmo arquivo funciona na máquina de outra pessoa com o GitHub CLI dela.
@@ -59,7 +59,7 @@ Se a leitura de uma PR falhar, ela aparece numa quarta seção, "Não consegui l
 
 Enquanto a aba está aberta, o Utas refaz a busca a cada intervalo. O padrão é 15 minutos, e valores abaixo de 5 sobem para 5. O F5, o Ctrl+R e o botão de recarregar refazem a busca na hora e reiniciam a contagem. Uma busca não começa enquanto outra da mesma aba está em andamento. Fechar a aba para a atualização.
 
-Ao lado do botão de recarregar, o painel mostra o intervalo em vigor, por exemplo "a cada 15 min". Se o JSON pedir menos que o mínimo, o texto mostra o mínimo ("a cada 5 min") com um pequeno ícone de alerta, e passar o mouse por cima explica: "O JSON pede 2 min; o mínimo é 5 min.". Os painéis sem fonte não se atualizam sozinhos e não mostram esse texto.
+O botão de recarregar fica à direita no cabeçalho e mostra, ao lado do ícone, o intervalo em vigor, por exemplo "a cada 15 min". Se o JSON pedir menos que o mínimo, o texto mostra o mínimo ("a cada 5 min") com um pequeno ícone de alerta, e passar o mouse por cima explica: "O JSON pede 2 min; o mínimo é 5 min.". Os painéis sem fonte não se atualizam sozinhos, e neles o botão diz "Recarregar".
 
 Se uma atualização falhar depois de já haver dados (sem internet, GitHub CLI deslogado), o painel continua mostrando a última busca boa. Um aviso traz o erro e o horário desses dados, e a próxima tentativa acontece no intervalo seguinte. Se a primeira busca falhar, a aba mostra o erro no lugar do painel. Para os dois casos mais comuns (GitHub CLI não instalado e não autenticado), a mensagem diz o que fazer.
 
@@ -71,7 +71,7 @@ Se uma atualização falhar depois de já haver dados (sem internet, GitHub CLI 
 - [ ] Desligar a internet depois da primeira busca mantém as PRs na tela, com um aviso do erro e do horário dos dados; religar faz a próxima atualização voltar ao normal.
 - [ ] Sem o GitHub CLI instalado, ou com ele deslogado, a aba explica o problema e como resolver.
 - [ ] Fechar a aba para as buscas dela.
-- [ ] Ao lado do botão de recarregar aparece o intervalo em vigor ("a cada 15 min" sem intervalo no JSON).
+- [ ] No botão de recarregar, à direita do ícone, aparece o intervalo em vigor ("a cada 15 min" sem intervalo no JSON).
 - [ ] Com um intervalo abaixo do mínimo no JSON, o texto mostra o mínimo com o ícone de alerta, e o mouse por cima mostra o valor pedido e o mínimo. Com um intervalo válido, não há ícone.
 - [ ] Um painel sem fonte não mostra o intervalo.
 
@@ -167,13 +167,13 @@ R: Não. O agendador chama só o aviso das PRs. Os cards se atualizam quando a s
 R: A próxima execução da skill apaga o arquivo, para não sobrar um painel desatualizado na pasta.
 
 **P: Onde aparece uma PR que não deu para ler?**
-R: Numa quarta seção, "Não consegui ler", que só aparece quando há falha. Ela não entra na contagem de impeditivos da notificação.
+R: Numa terceira coluna, "Não consegui ler", que só aparece quando há falha. Ela não entra na contagem de impeditivos da notificação.
 
 **P: O formato do JSON recusa um intervalo abaixo do mínimo?**
 R: Não. O formato aceita qualquer valor a partir de 1 e diz na descrição que o mínimo é 5. O app ajusta o valor e mostra o alerta no cabeçalho.
 
 **P: Como o painel mostra a periodicidade?**
-R: Com um texto ao lado do botão de recarregar ("a cada 15 min"). Abaixo do mínimo, o texto mostra o mínimo com um ícone de alerta, e o mouse por cima explica o valor pedido e o mínimo.
+R: Com um texto dentro do botão de recarregar, à direita do ícone ("a cada 15 min"). Abaixo do mínimo, o texto mostra o mínimo com um ícone de alerta, e o mouse por cima explica o valor pedido e o mínimo.
 
 **P: Onde fica a pasta padrão dos JSONs?**
 R: No Windows, dentro da pasta de instalação do Utas. O desinstalador só apaga os arquivos que instalou, então os JSONs sobrevivem a atualizar e a desinstalar. No macOS, no Application Support do Utas, porque lá a instalação é o próprio app e atualizá-lo apagaria os JSONs.
@@ -221,10 +221,11 @@ R: O painel mantém a última busca boa, avisa o erro e o horário dos dados e t
   - `scanPrs(GhRunner, {String? owner})`:
     - lista as PRs com `gh search prs --author @me --state open --limit 100 --json number,repository,url` (mais `--owner`);
     - traz os detalhes de cada uma com `gh pr view <n> -R <repo> --json number,title,url,isDraft,headRefName,baseRefName,mergeable,mergeStateStatus,reviewDecision,statusCheckRollup,comments`;
-    - conta as threads não resolvidas com a consulta GraphQL `reviewThreads(first:100)`.
+    - conta as threads não resolvidas com a consulta GraphQL `reviewThreads(first:100)`;
+    - lê até `maxPrsEmParalelo` (6) PRs ao mesmo tempo, com as duas consultas de cada uma juntas, e devolve na ordem da listagem.
   - As regras de impeditivo e de `awaiting_review` são as do `scan.py`, portadas literalmente.
   - A falha numa PR vira um `PrStatus` com `error`, título "PR #n" e sem `blockers`, e as outras seguem.
-- **`prs_painel.dart`:** `prsBlock`/`prItem`, porte de `prs_block`/`pr_item`/`reasons`/`LABELS` do antigo `daily.py`. Montam as seções "Com impeditivo", "Prontas para merge" e "Aguardando review", e mais "Não consegui ler" (nível `error`, erro na nota) quando há falha. Seções vazias ficam fora, e sem PRs o bloco diz "Nenhuma PR aberta.".
+- **`prs_painel.dart`:** `prsBlocks`/`prItem`/`reasons`. Montam uma coluna (bloco) por situação: "Com impeditivo" e "Sem impeditivo" (seções "Prontas para merge" e "Aguardando review"), e mais "Não consegui ler" (nível `error`, erro na nota) quando há falha. O `DocumentLoader` usa `PainelLayout.kanban`; sem PRs, um bloco só diz "Nenhuma PR aberta.".
 - **`pasta_padrao.dart`:** `pastaPadrao({exe, home, isMac})` e `garantirPastaPadrao()`.
 - **`notificacao.dart`:** `toastXml`, `macNotifierArgs`, `encontrarUtas`, `protocoloRegistrado` e `notificar` (nunca lança).
 - **`utas_scan.dart`:** `runUtasScan`, a lógica dos subcomandos do executável.
@@ -240,7 +241,7 @@ R: O painel mantém a última busca boa, avisa o erro e o horário dos dados e t
   - `_closeTab` e `dispose` cancelam os timers.
   - A `HomePage` recebe `GhRunner? gh`, para os testes.
 - **Falha com dados anteriores:** o `loaded` anterior fica, e o banner diz "Não consegui atualizar: <erro>. Dados de HH:MM.". Na primeira busca, o erro (com a mensagem de ação) aparece no lugar do painel.
-- **Periodicidade:** o `_Header` de `lib/ui/painel_view.dart` lê `painel.source`. Antes do botão de recarregar, mostra "a cada N min" (`AppColors.textMuted`). Com `ajustadoAoMinimo`, mostra também um `Icons.warning_amber` de 14 px, e um `Tooltip` "O JSON pede X min; o mínimo é 5 min." envolve os dois.
+- **Periodicidade:** o `_Header` de `lib/ui/painel_view.dart` lê `painel.source`. O `_ReloadButton`, na borda direita, tem o ícone e "a cada N min" (ou "Recarregar", sem fonte). Com `ajustadoAoMinimo`, mostra também um `Icons.warning_amber` de 14 px, e o `Tooltip` "Recarregar (F5)" ganha a linha "O JSON pede X min; o mínimo é 5 min.".
 
 **Pasta padrão.**
 
@@ -271,8 +272,9 @@ O `lib/main.dart` cria a pasta ao abrir o app. O `openFiles` de `_pickFiles` rec
 - **Removidos:** `scripts/scan.py`, `scripts/daily.py` e `tests/test_daily.py`.
 - **`scripts/cards.py`:**
   - recebeu a montagem do bloco de cards;
-  - `--write <json>` (`write_painel`) grava um painel estático completo (`kind: painel`, `blocks` com o bloco de cards) reescrito inteiro, e uma falha da conferência vira `message` no bloco;
-  - sem configuração, o título é "Cards";
+  - liga o card às PRs pela issue no GitHub (`issue_prs`: as vinculadas e as que a citam, de responsáveis pelo card); os pitches de `SPECS_DIR` são um complemento opcional;
+  - `--write <json>` (`write_painel`) grava um painel estático completo (`kind: painel`, `blocks` com as colunas de cards) reescrito inteiro, e uma falha da conferência vira `message` no bloco;
+  - o painel é um kanban (`layout: kanban`) com "Coluna errada", "Para conferir" e "Coluna certa"; sem configuração, o título é "Cards";
   - com os cards desligados, não grava nada e apaga o arquivo de destino;
   - o `--check` continua.
   - Os testes estão em `tests/test_cards.py`.
@@ -297,7 +299,7 @@ O `lib/main.dart` cria a pasta ao abrir o app. O `openFiles` de `_pickFiles` rec
 | ------- | -------- |
 | `lib/core/gh.dart` | `GhRunner`, `ProcessGhRunner` (UTF-8, localização do `gh`) e as falhas com mensagem de ação |
 | `lib/core/pr_scan.dart` | `PrStatus`, `classifyChecks` e `scanPrs`: a regra das PRs |
-| `lib/core/prs_painel.dart` | Montagem do bloco "PRs abertas", com as seções e "Não consegui ler" |
+| `lib/core/prs_painel.dart` | Montagem das colunas do kanban das PRs, com "Não consegui ler" |
 | `lib/core/pasta_padrao.dart` | Pasta padrão por sistema |
 | `lib/core/notificacao.dart` | Toast do Windows, `terminal-notifier` do macOS e o endereço `utas:` |
 | `lib/core/utas_scan.dart` | Subcomandos `prs`, `notify` e `pasta` |
