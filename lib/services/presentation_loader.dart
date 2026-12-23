@@ -118,7 +118,11 @@ class DocumentLoader {
                 : 'PRs abertas',
             subtitle: formatarDataHora(fetchedAt),
             source: source,
-            blocks: [PainelBlock.fromJson(prsBlock(prs), index: 0)],
+            layout: prs.isEmpty ? PainelLayout.blocos : PainelLayout.kanban,
+            blocks: [
+              for (final (i, block) in prsBlocks(prs).indexed)
+                PainelBlock.fromJson(block, index: i),
+            ],
           ),
         );
       default:

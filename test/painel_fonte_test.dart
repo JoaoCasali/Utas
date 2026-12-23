@@ -74,7 +74,9 @@ void main() {
     expect(find.text('a cada 5 min'), findsOneWidget);
     expect(find.byIcon(Icons.warning_amber), findsOneWidget);
     expect(
-      find.byTooltip('O JSON pede 2 min; o mínimo é 5 min.'),
+      find.byTooltip(
+        'Recarregar (F5)\nO JSON pede 2 min; o mínimo é 5 min.',
+      ),
       findsOneWidget,
     );
     await encerra(tester);

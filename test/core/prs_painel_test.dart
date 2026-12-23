@@ -20,51 +20,69 @@ PrStatus pr(
   failedChecks: const ['lint'],
 );
 
-Map<String, Map<String, dynamic>> titles(Map<String, dynamic> block) => {
-  for (final s in block['sections'] as List) s['title'] as String: s,
+Map<String, PainelBlock> colunas(List<PrStatus> prs) => {
+  for (final (i, b) in prsBlocks(prs).indexed)
+    b['title'] as String: PainelBlock.fromJson(b, index: i),
 };
 
 void main() {
-  test('três seções, etiquetas só no impeditivo', () {
-    final block = prsBlock([
+  test('duas colunas, com as demais separadas em prontas e aguardando', () {
+    final c = colunas([
       pr(1, blockers: ['conflict', 'ci_failed', 'unresolved_comments']),
       pr(2),
       pr(3, awaiting: true),
     ]);
-    final s = titles(block);
-    expect(s['Com impeditivo']!['level'], 'error');
-    expect(s['Prontas para merge']!['level'], 'ok');
-    expect(s['Aguardando review']!['level'], 'neutral');
-    final blocked = (s['Com impeditivo']!['items'] as List).first as Map;
-    expect(blocked['tags'], [
+    expect(c.keys, ['Com impeditivo', 'Sem impeditivo']);
+    expect(c['Com impeditivo']!.level, PainelLevel.error);
+    final blocked = c['Com impeditivo']!.sections.single.items.single;
+    expect(blocked.tags, [
       'conflito com a base',
       'CI falhando: lint',
       '2 thread(s) aberta(s)',
     ]);
-    expect(blocked['overline'], 'api');
-    expect(blocked['title'], 'Titulo (#1)');
-    expect(blocked['subtitle'], 'feat/x1 → main');
-    expect(blocked['url'], 'https://github.com/pr/1');
-    expect(((s['Prontas para merge']!['items'] as List).first as Map)['tags'],
-        isEmpty);
-    expect(((s['Aguardando review']!['items'] as List).first as Map)['tags'],
-        isEmpty);
-    PainelBlock.fromJson(block, index: 0);
+    expect(blocked.overline, 'api');
+    expect(blocked.title, 'Titulo (#1)');
+    expect(blocked.subtitle, 'feat/x1 → main');
+    expect(blocked.url, 'https://github.com/pr/1');
+    final demais = c['Sem impeditivo']!.sections;
+    expect(demais.map((s) => s.title), [
+      'Prontas para merge',
+      'Aguardando review',
+    ]);
+    expect(demais[0].items.single.title, 'Titulo (#2)');
+    expect(demais[1].items.single.title, 'Titulo (#3)');
+    expect(demais[0].items.single.tags, isEmpty);
   });
 
-  test('seção vazia é omitida', () {
-    expect(titles(prsBlock([pr(1)])).keys, ['Prontas para merge']);
+  test('rascunho fica em Com impeditivo, em amarelo e com a etiqueta', () {
+    final c = colunas([
+      pr(1, blockers: ['draft', 'conflict']),
+      pr(2, blockers: ['conflict']),
+    ]);
+    final items = c['Com impeditivo']!.sections.single.items;
+    expect(items[0].level, PainelLevel.warning);
+    expect(items[1].level, PainelLevel.error);
+    expect(items[0].tags, [
+      'em rascunho',
+      'conflito com a base',
+    ]);
+  });
+
+  test('coluna vazia continua, com mensagem', () {
+    final c = colunas([pr(1)]);
+    expect(c.keys, ['Com impeditivo', 'Sem impeditivo']);
+    expect(c['Com impeditivo']!.message, 'Nenhuma PR.');
+    expect(c['Sem impeditivo']!.sections.single.title, 'Prontas para merge');
   });
 
   test('nenhuma PR vira mensagem', () {
-    final block = prsBlock([]);
-    expect(block['message'], 'Nenhuma PR aberta.');
-    expect(block.containsKey('sections'), isFalse);
-    PainelBlock.fromJson(block, index: 0);
+    expect(prsBlocks([]), [
+      {'message': 'Nenhuma PR aberta.'},
+    ]);
   });
 
   test('PR ilegível vai para Não consegui ler, com o erro em note', () {
-    final block = prsBlock([
+    final c = colunas([
       pr(1),
       PrStatus.comErro(
         repo: 'minha-org/api',
@@ -73,13 +91,9 @@ void main() {
         error: 'boom',
       ),
     ]);
-    final s = titles(block);
-    expect(s.keys, ['Prontas para merge', 'Não consegui ler']);
-    final erro = s['Não consegui ler']!;
-    expect(erro['level'], 'error');
-    final item = (erro['items'] as List).single as Map;
-    expect(item['title'], 'PR #9');
-    expect(item['note'], 'boom');
-    PainelBlock.fromJson(block, index: 0);
+    expect(c.keys.last, 'Não consegui ler');
+    final item = c['Não consegui ler']!.sections.single.items.single;
+    expect(item.title, 'PR #9');
+    expect(item.note, 'boom');
   });
 }

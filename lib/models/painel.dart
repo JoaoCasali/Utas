@@ -20,6 +20,23 @@ enum PainelLevel {
   }
 }
 
+/// Como os blocos são dispostos na tela.
+enum PainelLayout {
+  /// Lado a lado; empilham em janela estreita.
+  blocos,
+
+  /// Cada bloco é uma coluna; em janela estreita, rola para o lado.
+  kanban;
+
+  static PainelLayout parse(dynamic value) {
+    if (value == null) return blocos;
+    for (final layout in values) {
+      if (layout.name == value) return layout;
+    }
+    throw const FormatException('"layout" deve ser "blocos" ou "kanban".');
+  }
+}
+
 String? _optString(Map<String, dynamic> json, String field, String where) {
   final value = json[field];
   if (value == null) return null;
@@ -103,6 +120,7 @@ class Painel {
   final String title;
   final String? subtitle;
   final List<PainelBlock> blocks;
+  final PainelLayout layout;
 
   /// Fonte de dados; quando presente, `blocks` vem da busca do app.
   final PainelSource? source;
@@ -111,6 +129,7 @@ class Painel {
     required this.title,
     this.subtitle,
     required this.blocks,
+    this.layout = PainelLayout.blocos,
     this.source,
   });
 
@@ -131,6 +150,7 @@ class Painel {
       title: title is String && title.trim().isNotEmpty ? title : 'Painel',
       subtitle: _optString(json, 'subtitle', 'raiz'),
       source: source,
+      layout: PainelLayout.parse(json['layout']),
       blocks: [
         if (rawBlocks is List)
           for (var i = 0; i < rawBlocks.length; i++)
@@ -144,6 +164,9 @@ class PainelBlock {
   final String? title;
   final String? subtitle;
 
+  /// Cor do título da coluna no layout kanban.
+  final PainelLevel level;
+
   /// Mensagem exibida no lugar das seções.
   final String? message;
   final List<PainelSection> sections;
@@ -151,6 +174,7 @@ class PainelBlock {
   const PainelBlock({
     this.title,
     this.subtitle,
+    this.level = PainelLevel.neutral,
     this.message,
     this.sections = const [],
   });
@@ -173,6 +197,9 @@ class PainelBlock {
     return PainelBlock(
       title: _optString(map, 'title', where),
       subtitle: _optString(map, 'subtitle', where),
+      level: map['level'] == null
+          ? PainelLevel.neutral
+          : PainelLevel.parse(map['level'], '$where.level'),
       message: message,
       sections: [
         if (rawSections is List)

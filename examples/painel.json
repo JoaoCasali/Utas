@@ -1,7 +1,7 @@
 {
   "$schema": "../schema/utas-painel.schema.json",
   "kind": "painel",
-  "title": "PRs abertas",
+  "title": "Resumo do dia",
   "subtitle": "08/12/2026 09:00",
   "blocks": [
     {

@@ -96,7 +96,7 @@ Relatório genérico, sem relação com código: blocos lado a lado (empilham qu
 ```json
 {
   "kind": "painel",
-  "title": "PRs abertas",
+  "title": "Resumo do dia",
   "subtitle": "08/12/2026 09:00",
   "blocks": [
     {
@@ -126,6 +126,9 @@ Relatório genérico, sem relação com código: blocos lado a lado (empilham qu
 
 - Só `kind`, `blocks`, `sections`, `items` e `items[].title` são obrigatórios. Cada bloco
   precisa de `sections` ou de `message` (texto no lugar das seções).
+- `layout` (opcional): `"kanban"` transforma cada bloco numa coluna da altura da tela, com
+  rolagem própria e a contagem ao lado do título; em janela estreita, as colunas rolam para
+  o lado. O `level` do bloco dá a cor do título da coluna. Sem `layout`, vale `"blocos"`.
 - `level`: `ok` (verde), `warning` (amarelo), `error` (vermelho) ou `neutral` (cinza). O
   padrão da seção é `neutral`; o do item é o da seção. As `tags` usam a cor do item.
 - Item ou detalhe com `url` abre no navegador padrão ao clicar (o cursor só muda neles).
@@ -136,9 +139,10 @@ Relatório genérico, sem relação com código: blocos lado a lado (empilham qu
 ### Painel com fonte: PRs que se atualizam
 
 Em vez de `blocks`, o painel pode trazer uma `source`, e o Utas busca os dados sozinho.
-Hoje existe uma fonte, `github-prs`: as suas PRs abertas, em três seções (com impeditivo,
-prontas para merge, aguardando review) e, se alguma PR não puder ser lida, em "Não consegui
-ler". Exemplo: [`examples/prs.json`](examples/prs.json).
+Hoje existe uma fonte, `github-prs`: as suas PRs abertas, num kanban de duas colunas: com
+impeditivo (com etiquetas do que resolver; um rascunho entra aqui, em amarelo) e sem impeditivo, esta
+separada em prontas para merge e aguardando review.
+Se alguma PR não puder ser lida, aparece a coluna "Não consegui ler". Exemplo: [`examples/prs.json`](examples/prs.json).
 
 ```json
 {
@@ -150,8 +154,8 @@ ler". Exemplo: [`examples/prs.json`](examples/prs.json).
 
 - `source` e `blocks` são exclusivos: os dois juntos não abrem.
 - `refreshMinutes` (opcional): de quantos em quantos minutos o painel se atualiza. Padrão
-  15; o mínimo é 5 (um valor menor vira 5). O cabeçalho mostra "a cada N min" ao lado do
-  botão de recarregar e, se o JSON pediu menos que o mínimo, um ícone de aviso com o
+  15; o mínimo é 5 (um valor menor vira 5). O botão de recarregar, à direita no cabeçalho,
+  mostra "a cada N min" e, se o JSON pediu menos que o mínimo, um ícone de aviso com o
   valor pedido.
 - `owner` (opcional): só as PRs deste dono (organização ou usuário).
 - `F5`, `Ctrl+R` e o botão de recarregar buscam de novo e reiniciam a contagem. Fechar a

@@ -55,6 +55,7 @@ Future<List<Uri>> _pump(
   WidgetTester tester,
   Size size, {
   Painel? painel,
+  VoidCallback? onReload,
 }) async {
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
@@ -63,7 +64,11 @@ Future<List<Uri>> _pump(
   await tester.pumpWidget(
     MaterialApp(
       home: Scaffold(
-        body: PainelView(painel: painel ?? _painel(), onOpenLink: opened.add),
+        body: PainelView(
+          painel: painel ?? _painel(),
+          onOpenLink: opened.add,
+          onReload: onReload ?? () {},
+        ),
       ),
     ),
   );
@@ -241,7 +246,9 @@ void main() {
     expect(find.text('a cada 5 min'), findsOneWidget);
     expect(find.byIcon(Icons.warning_amber), findsOneWidget);
     expect(
-      find.byTooltip('O JSON pede 2 min; o mínimo é 5 min.'),
+      find.byTooltip(
+        'Recarregar (F5)\nO JSON pede 2 min; o mínimo é 5 min.',
+      ),
       findsOneWidget,
     );
   });
@@ -249,5 +256,132 @@ void main() {
   testWidgets('painel estático não mostra a periodicidade', (tester) async {
     await _pump(tester, const Size(1400, 900));
     expect(find.textContaining('a cada'), findsNothing);
+    expect(find.text('Recarregar'), findsOneWidget);
+  });
+
+  testWidgets('recarregar: ícone, texto à direita dele, na borda da página', (
+    tester,
+  ) async {
+    var cliques = 0;
+    await _pump(
+      tester,
+      const Size(1400, 900),
+      painel: comFonte({'type': 'github-prs'}),
+      onReload: () => cliques++,
+    );
+    final icone = tester.getRect(find.byIcon(Icons.refresh));
+    final texto = tester.getRect(find.text('a cada 15 min'));
+    expect(texto.left, greaterThan(icone.right));
+    expect(tester.getRect(find.byType(OutlinedButton)).right, 1400 - 20);
+    await tester.tap(find.text('a cada 15 min'));
+    expect(cliques, 1);
+  });
+
+  Painel kanban() => Painel.fromJson({
+    'kind': 'painel',
+    'title': 'Kanban',
+    'layout': 'kanban',
+    'blocks': [
+      {
+        'title': 'Errada',
+        'level': 'error',
+        'sections': [
+          {
+            'items': [
+              for (var i = 0; i < 30; i++) {'title': 'E $i'},
+            ],
+          },
+        ],
+      },
+      {'title': 'Vazia', 'message': 'Nada aqui.'},
+      {
+        'title': 'Demais',
+        'sections': [
+          {
+            'title': 'Prontas',
+            'items': [
+              {'title': 'P', 'url': 'https://example.com/p'},
+            ],
+          },
+          {
+            'title': 'Aguardando',
+            'items': [
+              {'title': 'G'},
+            ],
+          },
+        ],
+      },
+    ],
+  });
+
+  testWidgets('kanban: colunas iguais, contagem, vazia visível e seções', (
+    tester,
+  ) async {
+    final opened = await _pump(
+      tester,
+      const Size(1240, 600),
+      painel: kanban(),
+    );
+    final xs = [
+      for (final t in ['Errada', 'Vazia', 'Demais'])
+        tester.getTopLeft(find.text(t)),
+    ];
+    expect(xs[0].dy, xs[2].dy);
+    expect(xs[1].dx - xs[0].dx, closeTo(xs[2].dx - xs[1].dx, 0.01));
+    expect(find.text('30'), findsOneWidget);
+    expect(find.text('0'), findsOneWidget);
+    expect(find.text('2'), findsOneWidget);
+    expect(find.text('Nada aqui.'), findsOneWidget);
+    expect(find.text('PRONTAS'), findsOneWidget);
+    expect(find.text('AGUARDANDO'), findsOneWidget);
+    await tester.tap(find.text('P'));
+    expect(opened.single.toString(), 'https://example.com/p');
+    // A coluna rola sozinha, com o título fixo.
+    await tester.drag(
+      find.byKey(const ValueKey('painel-block-scroll-0')),
+      const Offset(0, -400),
+      kind: PointerDeviceKind.touch,
+    );
+    await tester.pump();
+    expect(tester.getTopLeft(find.text('Errada')), xs[0]);
+    expect(find.text('E 0').hitTestable(), findsNothing);
+    expect(find.text('P').hitTestable(), findsOneWidget);
+  });
+
+  testWidgets('nota vazia não ocupa espaço', (tester) async {
+    await _pump(
+      tester,
+      const Size(800, 600),
+      painel: Painel.fromJson({
+        'kind': 'painel',
+        'blocks': [
+          {
+            'sections': [
+              {
+                'items': [
+                  {'title': 'X', 'note': ''},
+                ],
+              },
+            ],
+          },
+        ],
+      }),
+    );
+    expect(find.text(''), findsNothing);
+  });
+
+  testWidgets('kanban em janela estreita rola para o lado, sem overflow', (
+    tester,
+  ) async {
+    await _pump(tester, const Size(500, 600), painel: kanban());
+    expect(tester.takeException(), isNull);
+    expect(find.text('Demais').hitTestable(), findsNothing);
+    await tester.drag(
+      find.byKey(const ValueKey('kanban-scroll')),
+      const Offset(-900, 0),
+      kind: PointerDeviceKind.touch,
+    );
+    await tester.pump();
+    expect(find.text('Demais').hitTestable(), findsOneWidget);
   });
 }

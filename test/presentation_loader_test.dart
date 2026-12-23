@@ -329,7 +329,9 @@ void main() {
       expect(d.painel.subtitle, '08/12/2026 09:05');
       expect(d.fetchedAt, hora);
       expect(d.source!.refreshMinutes, 15);
-      final sections = d.painel.blocks.single.sections;
+      expect(d.painel.layout, PainelLayout.kanban);
+      expect(d.painel.blocks, hasLength(2));
+      final sections = d.painel.blocks.last.sections;
       expect(sections.single.title, 'Aguardando review');
       expect(sections.single.items.single.title, 'Titulo 1 (#1)');
     });
@@ -355,6 +357,22 @@ void main() {
       expect(
         DocumentLoader.load(path, gh: gh),
         throwsA(isA<GhNaoInstalado>()),
+      );
+    });
+
+    test('layout: padrão, kanban com nível e valor inválido', () async {
+      Future<Painel> le(Map<String, dynamic> m) async =>
+          (await DocumentLoader.load(await grava(m)) as LoadedPainel).painel;
+      final blocks = [
+        {'title': 'A', 'level': 'error', 'message': 'oi'},
+      ];
+      expect((await le({'blocks': blocks})).layout, PainelLayout.blocos);
+      final k = await le({'layout': 'kanban', 'blocks': blocks});
+      expect(k.layout, PainelLayout.kanban);
+      expect(k.blocks.single.level, PainelLevel.error);
+      expect(
+        le({'layout': 'x', 'blocks': blocks}),
+        throwsA(isA<FormatException>()),
       );
     });
 

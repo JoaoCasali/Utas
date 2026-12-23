@@ -8,6 +8,10 @@ import 'app_colors.dart';
 
 /// Largura mínima de um bloco: abaixo disso os blocos empilham.
 const double painelMinBlockWidth = 380;
+
+/// Largura mínima de uma coluna do kanban: abaixo disso ele rola para o lado.
+const double kanbanMinColumnWidth = 300;
+const double _kanbanGap = 12;
 const double _gap = 24;
 const double _pagePadding = 20;
 
@@ -46,6 +50,24 @@ class PainelView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (painel.layout == PainelLayout.kanban) {
+      return Padding(
+        padding: const EdgeInsets.all(_pagePadding),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _Header(painel: painel, onReload: onReload),
+            const SizedBox(height: 16),
+            Expanded(
+              child: KeyedSubtree(
+                key: const ValueKey('painel-blocks'),
+                child: _Kanban(blocks: painel.blocks, onOpen: _open),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
     return LayoutBuilder(
       builder: (context, constraints) {
         final available = constraints.maxWidth - _pagePadding * 2;
@@ -139,73 +161,274 @@ class _Header extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Row(
-      crossAxisAlignment: CrossAxisAlignment.center,
       children: [
-        Flexible(
-          child: Text(
-            painel.title,
-            style: const TextStyle(
-              fontSize: 20,
-              fontWeight: FontWeight.w600,
-              color: AppColors.textPrimary,
-            ),
+        // Ocupa a sobra inteira, para o botão ficar na borda direita.
+        Expanded(
+          child: Row(
+            children: [
+              Flexible(
+                child: Text(
+                  painel.title,
+                  style: const TextStyle(
+                    fontSize: 20,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.textPrimary,
+                  ),
+                ),
+              ),
+              if (painel.subtitle != null) ...[
+                const SizedBox(width: 12),
+                Text(
+                  painel.subtitle!,
+                  style: const TextStyle(
+                    fontSize: 14,
+                    color: AppColors.textMuted,
+                  ),
+                ),
+              ],
+            ],
           ),
         ),
-        if (painel.subtitle != null) ...[
+        if (onReload != null) ...[
           const SizedBox(width: 12),
-          Text(
-            painel.subtitle!,
-            style: const TextStyle(fontSize: 14, color: AppColors.textMuted),
-          ),
+          _ReloadButton(source: painel.source, onPressed: onReload!),
         ],
-        const Spacer(),
-        if (painel.source != null) _Periodicidade(source: painel.source!),
-        if (onReload != null)
-          IconButton(
-            tooltip: 'Recarregar (F5)',
-            onPressed: onReload,
-            icon: const Icon(
-              Icons.refresh,
-              size: 18,
-              color: AppColors.textSecondary,
-            ),
-          ),
       ],
     );
   }
 }
 
-/// "a cada N min", com aviso quando o JSON pediu menos que o mínimo.
-class _Periodicidade extends StatelessWidget {
-  final PainelSource source;
+/// Botão de recarregar: ícone e, à direita, "a cada N min" (ou "Recarregar"
+/// num painel sem fonte). Avisa quando o JSON pediu menos que o mínimo.
+class _ReloadButton extends StatelessWidget {
+  final PainelSource? source;
+  final VoidCallback onPressed;
 
-  const _Periodicidade({required this.source});
+  const _ReloadButton({required this.source, required this.onPressed});
 
   @override
   Widget build(BuildContext context) {
-    final content = Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Text(
-          'a cada ${source.refreshMinutes} min',
-          style: const TextStyle(fontSize: 13, color: AppColors.textMuted),
+    final source = this.source;
+    final ajustado = source != null && source.ajustadoAoMinimo;
+    return Tooltip(
+      message: ajustado
+          ? 'Recarregar (F5)\n'
+                'O JSON pede ${source.requestedMinutes} min; '
+                'o mínimo é ${PainelSource.minRefreshMinutes} min.'
+          : 'Recarregar (F5)',
+      child: OutlinedButton(
+        onPressed: onPressed,
+        style: OutlinedButton.styleFrom(
+          foregroundColor: AppColors.textSecondary,
+          side: const BorderSide(color: AppColors.border),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
         ),
-        if (source.ajustadoAoMinimo) ...[
-          const SizedBox(width: 4),
-          const Icon(
-            Icons.warning_amber,
-            size: 14,
-            color: AppColors.warning,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(Icons.refresh, size: 18),
+            const SizedBox(width: 8),
+            Text(
+              source == null
+                  ? 'Recarregar'
+                  : 'a cada ${source.refreshMinutes} min',
+              style: const TextStyle(fontSize: 13),
+            ),
+            if (ajustado) ...[
+              const SizedBox(width: 6),
+              const Icon(
+                Icons.warning_amber,
+                size: 14,
+                color: AppColors.warning,
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Blocos como colunas da altura da tela, cada uma com a própria rolagem.
+class _Kanban extends StatefulWidget {
+  final List<PainelBlock> blocks;
+  final void Function(String url) onOpen;
+
+  const _Kanban({required this.blocks, required this.onOpen});
+
+  @override
+  State<_Kanban> createState() => _KanbanState();
+}
+
+class _KanbanState extends State<_Kanban> {
+  final _horizontal = ScrollController();
+
+  @override
+  void dispose() {
+    _horizontal.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final n = widget.blocks.length;
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final minimum = n * kanbanMinColumnWidth + (n - 1) * _kanbanGap;
+        final overflows = minimum > constraints.maxWidth;
+        return Scrollbar(
+          controller: _horizontal,
+          thumbVisibility: overflows,
+          child: SingleChildScrollView(
+            key: const ValueKey('kanban-scroll'),
+            controller: _horizontal,
+            scrollDirection: Axis.horizontal,
+            // Espaço para a barra não cobrir o fim das colunas.
+            padding: EdgeInsets.only(bottom: overflows ? 14 : 0),
+            child: SizedBox(
+              width: math.max(minimum, constraints.maxWidth),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  for (var i = 0; i < n; i++) ...[
+                    if (i > 0) const SizedBox(width: _kanbanGap),
+                    Expanded(
+                      child: _KanbanColumn(
+                        block: widget.blocks[i],
+                        onOpen: widget.onOpen,
+                        scrollKey: ValueKey('painel-block-scroll-$i'),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _KanbanColumn extends StatelessWidget {
+  final PainelBlock block;
+  final void Function(String url) onOpen;
+  final Key scrollKey;
+
+  const _KanbanColumn({
+    required this.block,
+    required this.onOpen,
+    required this.scrollKey,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final count = block.sections.fold(0, (n, s) => n + s.items.length);
+    return Container(
+      decoration: BoxDecoration(
+        border: Border.all(color: AppColors.border),
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 12, 12, 10),
+            child: _CountTitle(
+              title: block.title,
+              count: count,
+              level: block.level,
+              fontSize: 14,
+            ),
+          ),
+          const Divider(height: 1, color: AppColors.border),
+          Expanded(
+            child: SingleChildScrollView(
+              key: scrollKey,
+              padding: const EdgeInsets.fromLTRB(10, 10, 10, 2),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (block.message != null && block.sections.isEmpty)
+                    Padding(
+                      padding: const EdgeInsets.all(2),
+                      child: Text(
+                        block.message!,
+                        style: const TextStyle(
+                          fontSize: 13,
+                          color: AppColors.textMuted,
+                        ),
+                      ),
+                    ),
+                  for (final (i, section) in block.sections.indexed) ...[
+                    if (section.title != null)
+                      Padding(
+                        padding: EdgeInsets.only(
+                          top: i == 0 ? 2 : 12,
+                          bottom: 8,
+                          left: 2,
+                        ),
+                        child: _CountTitle(
+                          title: section.title!.toUpperCase(),
+                          count: section.items.length,
+                          level: section.level,
+                        ),
+                      ),
+                    for (final item in section.items)
+                      _ItemView(item: item, onOpen: onOpen),
+                  ],
+                ],
+              ),
+            ),
           ),
         ],
-      ],
+      ),
     );
-    if (!source.ajustadoAoMinimo) return content;
-    return Tooltip(
-      message:
-          'O JSON pede ${source.requestedMinutes} min; '
-          'o mínimo é ${PainelSource.minRefreshMinutes} min.',
-      child: content,
+  }
+}
+
+/// Título na cor do nível, com a contagem ao lado.
+class _CountTitle extends StatelessWidget {
+  final String? title;
+  final int count;
+  final PainelLevel level;
+  final double fontSize;
+
+  const _CountTitle({
+    required this.title,
+    required this.count,
+    required this.level,
+    this.fontSize = 12,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final (color, fill) = _levelColors(level);
+    return Row(
+      children: [
+        if (title != null)
+          Flexible(
+            child: Text(
+              title!,
+              style: TextStyle(
+                fontSize: fontSize,
+                fontWeight: FontWeight.w700,
+                letterSpacing: 0.6,
+                color: color,
+              ),
+            ),
+          ),
+        const SizedBox(width: 8),
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 1),
+          decoration: BoxDecoration(
+            color: fill,
+            borderRadius: BorderRadius.circular(9),
+          ),
+          child: Text('$count', style: TextStyle(fontSize: 12, color: color)),
+        ),
+      ],
     );
   }
 }
@@ -298,39 +521,15 @@ class _SectionView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final (color, fill) = _levelColors(section.level);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Padding(
           padding: const EdgeInsets.only(top: 20, bottom: 8),
-          child: Row(
-            children: [
-              if (section.title != null)
-                Flexible(
-                  child: Text(
-                    section.title!.toUpperCase(),
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: 0.6,
-                      color: color,
-                    ),
-                  ),
-                ),
-              const SizedBox(width: 8),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 1),
-                decoration: BoxDecoration(
-                  color: fill,
-                  borderRadius: BorderRadius.circular(9),
-                ),
-                child: Text(
-                  '${section.items.length}',
-                  style: TextStyle(fontSize: 12, color: color),
-                ),
-              ),
-            ],
+          child: _CountTitle(
+            title: section.title?.toUpperCase(),
+            count: section.items.length,
+            level: section.level,
           ),
         ),
         for (final item in section.items) _ItemView(item: item, onOpen: onOpen),
@@ -451,7 +650,7 @@ class _ItemView extends StatelessWidget {
                               ],
                             ),
                           ),
-                        if (item.note != null)
+                        if (item.note?.isNotEmpty ?? false)
                           Padding(
                             padding: const EdgeInsets.only(top: 6),
                             child: Text(

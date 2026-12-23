@@ -1,7 +1,7 @@
 import 'pr_scan.dart';
 
 const _labels = {
-  'draft': 'em draft',
+  'draft': 'em rascunho',
   'conflict': 'conflito com a base',
   'behind': 'branch desatualizada',
   'ci_failed': 'CI falhando',
@@ -22,12 +22,14 @@ List<String> reasons(PrStatus pr) => [
 
 String _repoName(String repo) => repo.split('/').last;
 
-Map<String, dynamic> prItem(PrStatus pr, {required bool withReasons}) => {
+Map<String, dynamic> prItem(PrStatus pr) => {
   'overline': _repoName(pr.repo),
   'title': '${pr.title} (#${pr.number})',
   'subtitle': '${pr.branch} → ${pr.base}',
   'url': pr.url,
-  'tags': withReasons ? reasons(pr) : <String>[],
+  // Rascunho em amarelo, para se destacar dos outros impeditivos.
+  if (pr.blockers.contains('draft')) 'level': 'warning',
+  'tags': reasons(pr),
 };
 
 Map<String, dynamic> _erroItem(PrStatus pr) => {
@@ -37,53 +39,61 @@ Map<String, dynamic> _erroItem(PrStatus pr) => {
   'note': pr.error,
 };
 
-/// Bloco "PRs abertas" no formato que `PainelBlock.fromJson` aceita.
-Map<String, dynamic> prsBlock(List<PrStatus> prs) {
-  final block = <String, dynamic>{'title': 'PRs abertas'};
+/// Colunas do kanban das PRs, no formato que `PainelBlock.fromJson` aceita.
+/// As duas primeiras aparecem mesmo vazias; "Não consegui ler", só com falha.
+List<Map<String, dynamic>> prsBlocks(List<PrStatus> prs) {
   if (prs.isEmpty) {
-    block['message'] = 'Nenhuma PR aberta.';
-    return block;
+    return [
+      {'message': 'Nenhuma PR aberta.'},
+    ];
   }
-  final lidas = prs.where((p) => p.error == null).toList();
-  final blocked = lidas.where((p) => p.blockers.isNotEmpty).toList();
-  final ready = lidas
-      .where((p) => p.blockers.isEmpty && !p.awaitingReview)
-      .toList();
-  final waiting = lidas
-      .where((p) => p.blockers.isEmpty && p.awaitingReview)
-      .toList();
-  final erros = prs.where((p) => p.error != null).toList();
+
+  List<PrStatus> onde(bool Function(PrStatus) teste) =>
+      prs.where((p) => p.error == null && teste(p)).toList();
 
   Map<String, dynamic>? section(
-    String title,
+    String? title,
     String level,
-    List<PrStatus> items,
-    Map<String, dynamic> Function(PrStatus) build,
-  ) {
+    List<PrStatus> items, [
+    Map<String, dynamic> Function(PrStatus) build = prItem,
+  ]) {
     if (items.isEmpty) return null;
     return {'title': title, 'level': level, 'items': items.map(build).toList()};
   }
 
-  block['sections'] = [
-    ?section(
-      'Com impeditivo',
-      'error',
-      blocked,
-      (p) => prItem(p, withReasons: true),
-    ),
-    ?section(
-      'Prontas para merge',
-      'ok',
-      ready,
-      (p) => prItem(p, withReasons: false),
-    ),
-    ?section(
-      'Aguardando review',
-      'neutral',
-      waiting,
-      (p) => prItem(p, withReasons: false),
-    ),
-    ?section('Não consegui ler', 'error', erros, _erroItem),
+  Map<String, dynamic> column(
+    String title,
+    String level,
+    List<Map<String, dynamic>?> sections,
+  ) {
+    final cheias = sections.nonNulls.toList();
+    return {
+      'title': title,
+      'level': level,
+      if (cheias.isEmpty) 'message': 'Nenhuma PR.' else 'sections': cheias,
+    };
+  }
+
+  final erros = prs.where((p) => p.error != null).toList();
+  return [
+    column('Com impeditivo', 'error', [
+      section(null, 'error', onde((p) => p.blockers.isNotEmpty)),
+    ]),
+    column('Sem impeditivo', 'ok', [
+      section(
+        'Prontas para merge',
+        'ok',
+        onde((p) => p.blockers.isEmpty && !p.awaitingReview),
+      ),
+      section(
+        'Aguardando review',
+        'neutral',
+        onde((p) => p.blockers.isEmpty && p.awaitingReview),
+      ),
+    ]),
+    if (erros.isNotEmpty)
+      column('Não consegui ler', 'error', [
+        section(null, 'error', erros, _erroItem),
+      ]),
   ];
-  return block;
 }
