@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math' as math;
 
 import 'gh.dart';
 
@@ -84,13 +85,7 @@ const _falhas = {
   'ACTION_REQUIRED',
   'STARTUP_FAILURE',
 };
-const _pendentes = {
-  'IN_PROGRESS',
-  'QUEUED',
-  'PENDING',
-  'WAITING',
-  'EXPECTED',
-};
+const _pendentes = {'IN_PROGRESS', 'QUEUED', 'PENDING', 'WAITING', 'EXPECTED'};
 
 /// Separa os checks que falharam dos que ainda rodam.
 (List<String>, List<String>) classifyChecks(List<dynamic>? rollup) {
@@ -135,18 +130,31 @@ Future<int> _unresolvedThreads(
   return nodes.where((t) => t['isResolved'] != true).length;
 }
 
+/// Espera os dois juntos; se algum falhar, sobe o primeiro erro.
+Future<(A, B)> _emParalelo<A, B>(Future<A> a, Future<B> b) async {
+  await Future.wait<Object?>([a, b]);
+  return (await a, await b);
+}
+
+/// Quantas PRs são lidas ao mesmo tempo (cada uma são dois `gh`). O teto
+/// evita abrir dezenas de processos de uma vez e o limite de uso do GitHub.
+const maxPrsEmParalelo = 6;
+
 Future<PrStatus> _scanOne(GhRunner gh, String full, int number) async {
   final parts = full.split('/');
-  final out = await gh.run([
-    'pr',
-    'view',
-    '$number',
-    '-R',
-    full,
-    '--json',
-    'number,title,url,isDraft,headRefName,baseRefName,mergeable,'
-        'mergeStateStatus,reviewDecision,statusCheckRollup,comments',
-  ]);
+  final (out, threads) = await _emParalelo(
+    gh.run([
+      'pr',
+      'view',
+      '$number',
+      '-R',
+      full,
+      '--json',
+      'number,title,url,isDraft,headRefName,baseRefName,mergeable,'
+          'mergeStateStatus,reviewDecision,statusCheckRollup,comments',
+    ]),
+    _unresolvedThreads(gh, parts[0], parts[1], number),
+  );
   final d = jsonDecode(out) as Map<String, dynamic>;
   final (failed, pending) = classifyChecks(
     d['statusCheckRollup'] as List<dynamic>?,
@@ -162,12 +170,6 @@ Future<PrStatus> _scanOne(GhRunner gh, String full, int number) async {
   if (mergeState == 'BEHIND') blockers.add('behind');
   if (failed.isNotEmpty) blockers.add('ci_failed');
   if (decision == 'CHANGES_REQUESTED') blockers.add('changes_requested');
-  final threads = await _unresolvedThreads(
-    gh,
-    parts[0],
-    parts[1],
-    d['number'] as int,
-  );
   if (threads > 0) blockers.add('unresolved_comments');
   return PrStatus(
     repo: full,
@@ -191,6 +193,7 @@ Future<PrStatus> _scanOne(GhRunner gh, String full, int number) async {
 
 /// Busca as PRs abertas do usuário e lê a situação de cada uma.
 ///
+/// Lê até [maxPrsEmParalelo] PRs por vez e devolve na ordem da listagem.
 /// Falha ao listar sobe como exceção; falha numa PR vira um [PrStatus] com
 /// `error`, sem derrubar as outras.
 Future<List<PrStatus>> scanPrs(GhRunner gh, {String? owner}) async {
@@ -208,26 +211,34 @@ Future<List<PrStatus>> scanPrs(GhRunner gh, {String? owner}) async {
     if (owner != null && owner.isNotEmpty) ...['--owner', owner],
   ]);
   final list = jsonDecode(out) as List;
-  final report = <PrStatus>[];
-  for (final raw in list) {
-    final full = raw['repository']['nameWithOwner'] as String;
-    final number = raw['number'] as int;
-    try {
-      report.add(await _scanOne(gh, full, number));
-    } on GhNaoInstalado {
-      rethrow;
-    } on GhNaoAutenticado {
-      rethrow;
-    } catch (e) {
-      report.add(
-        PrStatus.comErro(
+  final report = List<PrStatus?>.filled(list.length, null);
+  var next = 0;
+
+  Future<void> worker() async {
+    while (next < list.length) {
+      final i = next++;
+      final raw = list[i];
+      final full = raw['repository']['nameWithOwner'] as String;
+      final number = raw['number'] as int;
+      try {
+        report[i] = await _scanOne(gh, full, number);
+      } catch (e) {
+        if (e is GhNaoInstalado || e is GhNaoAutenticado) {
+          next = list.length; // Nenhuma outra PR vai funcionar.
+          rethrow;
+        }
+        report[i] = PrStatus.comErro(
           repo: full,
           number: number,
           url: raw['url'] as String? ?? '',
           error: '$e',
-        ),
-      );
+        );
+      }
     }
   }
-  return report;
+
+  await Future.wait([
+    for (var w = 0; w < math.min(maxPrsEmParalelo, list.length); w++) worker(),
+  ]);
+  return report.cast<PrStatus>();
 }

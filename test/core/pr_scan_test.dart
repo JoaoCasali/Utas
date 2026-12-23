@@ -107,6 +107,19 @@ void main() {
     expect(r[1].title, 'Titulo 2');
   });
 
+  test('lê em paralelo, com teto, e mantém a ordem da listagem', () async {
+    final gh = FakeGh(
+      prs: [
+        for (var i = 1; i <= 15; i++) {'repo': 'org/a', 'number': i},
+      ],
+      // A primeira é a mais lenta: termina depois das seguintes.
+      demoras: {'org/a#1': const Duration(milliseconds: 50)},
+    );
+    final r = await scanPrs(gh);
+    expect(r.map((p) => p.number), [for (var i = 1; i <= 15; i++) i]);
+    expect(gh.picoDeLeituras, maxPrsEmParalelo);
+  });
+
   test('gh ausente na listagem sobe', () {
     final gh = FakeGh(falhaGeral: const GhNaoInstalado());
     expect(scanPrs(gh), throwsA(isA<GhNaoInstalado>()));

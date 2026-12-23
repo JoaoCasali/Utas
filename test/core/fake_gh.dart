@@ -10,11 +10,19 @@ class FakeGh implements GhRunner {
   Object? falhaGeral;
   final List<List<String>> chamadas = [];
 
+  /// Demora de cada `pr view`, por "repo#número".
+  final Map<String, Duration> demoras;
+  int _lendo = 0;
+
+  /// Maior número de `pr view` rodando ao mesmo tempo.
+  int picoDeLeituras = 0;
+
   FakeGh({
     this.prs = const [],
     this.threads = const {},
     this.falhas = const {},
     this.falhaGeral,
+    this.demoras = const {},
   });
 
   int get buscas => chamadas.where((c) => c.first == 'search').length;
@@ -35,6 +43,15 @@ class FakeGh implements GhRunner {
     }
     if (args[0] == 'pr') {
       final key = '${args[4]}#${args[2]}';
+      _lendo++;
+      if (_lendo > picoDeLeituras) picoDeLeituras = _lendo;
+      // Sem demora, só cede a vez: um timer não dispara no relógio dos testes
+      // de widget.
+      final demora = demoras[key];
+      await (demora == null
+          ? Future<void>.value()
+          : Future<void>.delayed(demora));
+      _lendo--;
       if (falhas.contains(key)) throw const GhFalhou('boom');
       final p = prs.firstWhere((p) => '${p['repo']}#${p['number']}' == key);
       return jsonEncode({
