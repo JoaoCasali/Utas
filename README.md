@@ -31,6 +31,8 @@ endereço `utas:` e a entrada do PATH.
    `xattr -dr com.apple.quarantine /Applications/Utas.app`
 3. Para usar o comando `utas` no terminal:
    `sudo ln -sf /Applications/Utas.app/Contents/MacOS/Utas /usr/local/bin/utas`
+4. Para usar o comando `utas-scan` (veja [Painel com fonte](#painel-com-fonte-prs-que-se-atualizam)):
+   `sudo ln -sf /Applications/Utas.app/Contents/MacOS/utas-scan /usr/local/bin/utas-scan`
 
 O app roda sem o sandbox do macOS, para poder ler os JSONs passados pelo terminal e os
 arquivos de código que eles citam.
@@ -94,7 +96,7 @@ Relatório genérico, sem relação com código: blocos lado a lado (empilham qu
 ```json
 {
   "kind": "painel",
-  "title": "PRs abertas",
+  "title": "Resumo do dia",
   "subtitle": "08/12/2026 09:00",
   "blocks": [
     {
@@ -124,11 +126,70 @@ Relatório genérico, sem relação com código: blocos lado a lado (empilham qu
 
 - Só `kind`, `blocks`, `sections`, `items` e `items[].title` são obrigatórios. Cada bloco
   precisa de `sections` ou de `message` (texto no lugar das seções).
+- `layout` (opcional): `"kanban"` transforma cada bloco numa coluna da altura da tela, com
+  rolagem própria e a contagem ao lado do título; em janela estreita, as colunas rolam para
+  o lado. O `level` do bloco dá a cor do título da coluna. Sem `layout`, vale `"blocos"`.
 - `level`: `ok` (verde), `warning` (amarelo), `error` (vermelho) ou `neutral` (cinza). O
   padrão da seção é `neutral`; o do item é o da seção. As `tags` usam a cor do item.
 - Item ou detalhe com `url` abre no navegador padrão ao clicar (o cursor só muda neles).
-- `F5` / `Ctrl+R` relê o arquivo; os dados novos ficam com quem gerou o painel. Os atalhos
-  de etapa não fazem nada numa aba de painel.
+- `F5` / `Ctrl+R` relê o arquivo (num painel com fonte, busca de novo; veja abaixo). Num
+  painel de blocos prontos, os dados novos ficam com quem gerou o painel. Os atalhos de
+  etapa não fazem nada numa aba de painel.
+
+### Painel com fonte: PRs que se atualizam
+
+Em vez de `blocks`, o painel pode trazer uma `source`, e o Utas busca os dados sozinho.
+Hoje existe uma fonte, `github-prs`: as suas PRs abertas, num kanban de duas colunas: com
+impeditivo (com etiquetas do que resolver; um rascunho entra aqui, em amarelo) e sem impeditivo, esta
+separada em prontas para merge e aguardando review.
+Se alguma PR não puder ser lida, aparece a coluna "Não consegui ler". Exemplo: [`examples/prs.json`](examples/prs.json).
+
+```json
+{
+  "kind": "painel",
+  "title": "PRs abertas",
+  "source": { "type": "github-prs", "refreshMinutes": 15, "owner": "minha-org" }
+}
+```
+
+- `source` e `blocks` são exclusivos: os dois juntos não abrem.
+- `refreshMinutes` (opcional): de quantos em quantos minutos o painel se atualiza. Padrão
+  15; o mínimo é 5 (um valor menor vira 5). O botão de recarregar, à direita no cabeçalho,
+  mostra "a cada N min" e, se o JSON pediu menos que o mínimo, um ícone de aviso com o
+  valor pedido.
+- `owner` (opcional): só as PRs deste dono (organização ou usuário).
+- `F5`, `Ctrl+R` e o botão de recarregar buscam de novo e reiniciam a contagem. Fechar a
+  aba para as buscas. Se uma atualização falhar (sem internet, por exemplo), o painel
+  mantém os dados e mostra o aviso com a hora deles.
+- A busca usa o [GitHub CLI](https://cli.github.com) (`gh`), que precisa estar instalado e
+  autenticado (`gh auth login`). Sem ele, o painel explica o que fazer. O JSON não guarda
+  credenciais.
+
+### Pasta padrão dos JSONs
+
+O **Abrir JSON** (`Ctrl+O`) começa numa pasta própria, criada na primeira abertura:
+
+- Windows: `paineis`, dentro da pasta de instalação (`%LOCALAPPDATA%\Programs\Utas\paineis`).
+  Reinstalar ou desinstalar não apaga os arquivos dela.
+- macOS: `~/Library/Application Support/Utas/paineis`, que sobrevive à troca do app.
+
+### Comando `utas-scan`
+
+O mesmo código que alimenta o painel vira um comando de terminal, sem abrir janela e sem
+Python (o instalador do Windows o põe no PATH; no macOS, crie o link como na instalação):
+
+```
+utas-scan prs [--owner X]        # imprime em JSON as PRs abertas e seus impeditivos
+utas-scan notify painel.json     # notificação do sistema com o resumo; o clique abre o painel
+utas-scan pasta                  # cria e imprime a pasta padrão dos JSONs
+```
+
+`prs` sai com código 0 e o JSON em `stdout`, ou com 1 e a mensagem em `stderr`. `notify`
+lê o `owner` da `source` do painel e também notifica a falha. Sem comando ou com comando
+inválido, o uso sai com código 64. Para o aviso diário, agende `utas-scan notify
+<pasta>/prs.json` no Agendador de Tarefas (Windows) ou no launchd (macOS). O clique na
+notificação usa o endereço `utas:` (Windows) ou o `terminal-notifier` com o Utas
+encontrado (macOS: `UTAS_EXE` ou `utas` no PATH).
 
 ### Endereço `utas:` (Windows)
 
@@ -157,14 +218,13 @@ configuração fica na sua cópia e não volta para este repositório.
 
 | Skill | O que faz | Configura no primeiro uso |
 | --- | --- | --- |
-| [`pr-merge-check`](skills/pr-merge-check/SKILL.md) | Panorama das suas PRs abertas (impeditivos, prontas, aguardando review) num painel do Utas, com notificação diária opcional | se quer conferir os cards de um board do GitHub Projects e, se quiser, org, número do board, colunas, repositórios e pasta das specs |
+| [`pr-merge-check`](skills/pr-merge-check/SKILL.md) | Panorama das suas PRs abertas (impeditivos, prontas, aguardando review) num painel do Utas que se atualiza sozinho, com notificação diária opcional | se quer conferir os cards de um board do GitHub Projects e, se quiser, org, número do board, colunas, repositórios e pasta das specs |
 
-A `pr-merge-check` gera `~/.claude/pr-merge-check-reports/AAAA-MM-DD.json` (e
-`latest.json`) e, com `--open`, abre no Utas. Ela acha o executável pela variável de
-ambiente `UTAS_EXE` (caminho do `utas.exe`) ou, na falta dela, pelo comando `utas` no PATH.
-Sem nenhum dos dois, só avisa e mostra o caminho do painel. O clique na notificação usa o
-endereço `utas:` (Windows, depois do registro acima) ou o `-execute` do `terminal-notifier`
-(macOS).
+A `pr-merge-check` cria na pasta padrão o `prs.json` (painel com fonte `github-prs`) e o
+abre no Utas; o Utas busca e atualiza as PRs sozinho, sem Python. Os cards de um board do
+GitHub Projects são opcionais: o `cards.py --write` grava um `cards.json` na mesma pasta,
+aberto numa segunda aba. O aviso diário é só `utas-scan notify`. Ela acha o executável pelo
+comando `utas` no PATH.
 
 Os testes das skills ficam em `skills/<skill>/tests/` e rodam com
 `.venv/Scripts/python -m pytest skills`.
@@ -184,6 +244,7 @@ scripts/parar.ps1                              # fecha o que o iniciar.ps1 abriu
 flutter run -d windows -a examples/demo.json   # ou -d macos
 flutter test
 flutter build windows --release                # build/windows/x64/runner/Release/utas.exe
+dart compile exe bin/utas_scan.dart -o build/windows/x64/runner/Release/utas-scan.exe   # comando utas-scan
 flutter build macos --release
 ```
 
@@ -196,7 +257,8 @@ Os instaladores são gerados pelo GitHub Actions (`.github/workflows/release.yml
 2. Crie e envie a tag: `git tag v1.1.0` e `git push origin v1.1.0`.
 3. Acompanhe o workflow na aba Actions. Ele confere que a tag bate com o `pubspec.yaml`
    (senão falha sem criar Release), roda `flutter analyze` e `flutter test`, gera o
-   instalador do Windows (Inno Setup) e o DMG do macOS e cria um **rascunho** de Release.
+   instalador do Windows (Inno Setup) e o DMG do macOS (com o `utas-scan` de cada sistema; no
+macOS, universal, com a parte Intel compilada num runner Intel) e cria um **rascunho** de Release.
 4. Na página de Releases, confira os dois arquivos (`Utas-Setup-1.1.0.exe` e
    `Utas-1.1.0.dmg`), escreva as notas e publique.
 
@@ -204,7 +266,9 @@ Se a tag divergir do `pubspec.yaml` ou for preciso refazer: apague o rascunho (s
 a tag (`git tag -d v1.1.0` e `git push origin :refs/tags/v1.1.0`), corrija e repita. Rodar o
 workflow de novo com o rascunho já existente falha, então apague o rascunho antes.
 
-Para gerar o instalador do Windows à mão: `flutter build windows --release` e
+Para gerar o instalador do Windows à mão: `flutter build windows --release`,
+`dart compile exe bin/utas_scan.dart -o build/windows/x64/runner/Release/utas-scan.exe` (o
+instalador leva o `utas-scan.exe` junto) e
 `ISCC.exe /DAppVersion=1.1.0 windows\installer\utas.iss` (saída em `build/installer/`).
 
 ## Licença

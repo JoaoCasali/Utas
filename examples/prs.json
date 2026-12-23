@@ -1,0 +1,5 @@
+{
+  "kind": "painel",
+  "title": "PRs abertas",
+  "source": { "type": "github-prs" }
+}

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+import datetime
 import glob
 import json
 import os
@@ -10,12 +11,12 @@ from concurrent.futures import ThreadPoolExecutor
 # --- Configuração -----------------------------------------------------------
 # Esta é uma skill de exemplo. Os valores <ENTRE_SINAIS> são placeholders que a
 # IA preenche com o usuário no primeiro uso (veja "Primeiro uso" no SKILL.md).
-# Enquanto houver placeholder, a conferência dos cards não roda: o painel sai só
-# com o bloco de PRs e um aviso para configurar.
+# Enquanto houver placeholder, a conferência dos cards não roda: o painel de
+# cards sai só com um aviso para configurar.
 
 # True para conferir os cards de um board do GitHub Projects; False para desligar.
 CARDS_ENABLED = "<SIM_OU_NAO>"
-# Título do bloco de cards no painel. Ex.: "Cards do time".
+# Título do painel de cards. Ex.: "Cards do time".
 BOARD_TITLE = "<TITULO_DO_BLOCO>"
 # Dono (org ou usuário) do board e dos repositórios. Ex.: "minha-org".
 ORG = "<ORG_DO_GITHUB>"
@@ -27,7 +28,8 @@ REPOS = ["<REPO_1>", "<REPO_2>"]
 COL_DEV = "<COLUNA_EM_DESENVOLVIMENTO>"
 COL_REVIEW = "<COLUNA_EM_REVISAO>"
 COL_DONE = "<COLUNA_ENTREGUE>"
-# Pasta com as specs (<slug>/pitch.md) que citam o card pelo link da issue.
+# Opcional: pasta com as specs (<slug>/pitch.md) que citam o card pelo link da issue.
+# Complementa as PRs que citam a issue no GitHub. Sem specs, deixe "".
 SPECS_DIR = "<PASTA_DAS_SPECS>"
 # -----------------------------------------------------------------------------
 
@@ -58,7 +60,7 @@ class NotConfigured(RuntimeError):
 
 
 def gh(*args, check=True):
-    r = subprocess.run(["gh", *args], check=False, capture_output=True, text=True)
+    r = subprocess.run(["gh", *args], check=False, capture_output=True, text=True, encoding="utf-8")
     if r.returncode != 0:
         if check:
             raise RuntimeError(r.stderr.strip())
@@ -91,8 +93,40 @@ def board_cards(login):
     return cards
 
 
+ISSUE_PRS_QUERY = """query($o:String!,$r:String!,$n:Int!){repository(owner:$o,name:$r){issue(number:$n){
+assignees(first:20){nodes{login}}
+closedByPullRequestsReferences(first:50,includeClosedPrs:true){nodes{...pr}}
+timelineItems(last:100,itemTypes:[CROSS_REFERENCED_EVENT]){nodes{... on CrossReferencedEvent{source{...pr}}}}}}}
+fragment pr on PullRequest{number title url state isDraft headRefName author{login} repository{name owner{login}}}"""
+
+
+def issue_prs(card):
+    """PRs ligadas à issue do card no GitHub: as vinculadas e as que a citam.
+    Das que só citam, valem as de quem é responsável pelo card; as outras podem
+    ser menção de passagem."""
+    owner, repo = card["url"].split("github.com/")[1].split("/")[:2]
+    out = gh("api", "graphql", "-f", f"query={ISSUE_PRS_QUERY}", "-F", f"o={owner}", "-F", f"r={repo}",
+             "-F", f"n={card['number']}")
+    issue = json.loads(out)["data"]["repository"]["issue"]
+    people = {a["login"] for a in issue["assignees"]["nodes"]}
+    cited = [n["source"] for n in issue["timelineItems"]["nodes"] if n.get("source")]
+    cited = [p for p in cited if (p.get("author") or {}).get("login") in people]
+    prs = []
+    for p in issue["closedByPullRequestsReferences"]["nodes"] + cited:
+        if p["repository"]["owner"]["login"].lower() != ORG.lower():
+            continue
+        state = p["state"].lower()
+        if state == "open":
+            state = "draft" if p["isDraft"] else "ready"
+        prs.append({"repo": p["repository"]["name"], "number": p["number"], "title": p["title"], "url": p["url"],
+                    "state": state, "branch": p["headRefName"]})
+    return prs
+
+
 def pitch_index():
     index = {}
+    if not SPECS_DIR:
+        return index
     issue_link = re.compile(rf"github\.com/{re.escape(ORG)}/([\w.-]+)/issues/(\d+)")
     for path in glob.glob(os.path.join(os.path.expanduser(SPECS_DIR), "*", "pitch.md")):
         with open(path, encoding="utf-8") as f:
@@ -162,12 +196,20 @@ def evaluate(card, prs, branches):
 
 def inspect(card, index):
     slug = index.get((card["repo"], card["number"]))
-    if not slug:
-        return {**card, "slug": None, "prs": [], "branches": [], "level": "weak", "expected": None,
-                "reason": "nenhum pitch referencia este card; não consegui vincular as PRs"}
-    branches = candidate_branches(slug)
-    with ThreadPoolExecutor(6) as pool:
-        prs = [p for found in pool.map(find_prs, branches) for p in found]
+
+    def weak(reason):
+        return {**card, "slug": slug, "prs": [], "branches": [], "level": "weak", "expected": None, "reason": reason}
+
+    try:
+        prs = issue_prs(card)
+    except RuntimeError as ex:
+        return weak(f"não consegui ler as PRs do card: {str(ex)[:200]}")
+    if not prs and not slug:
+        return weak("nenhuma PR cita este card no GitHub")
+    branches = candidate_branches(slug) if slug else []
+    if branches:
+        with ThreadPoolExecutor(6) as pool:
+            prs += [p for found in pool.map(find_prs, branches) for p in found]
     unique = {(p["repo"], p["number"]): p for p in prs}
     prs = sorted(unique.values(), key=lambda p: (p["repo"], p["number"]))
     existing = [] if prs else find_branches(branches)
@@ -182,16 +224,110 @@ def scan_cards():
                             + " em scripts/cards.py (veja Primeiro uso no SKILL.md)")
     cards = board_cards(my_login())
     index = pitch_index()
-    return [inspect(c, index) for c in cards]
+    with ThreadPoolExecutor(4) as pool:
+        return list(pool.map(lambda c: inspect(c, index), cards))
 
 
-if __name__ == "__main__":
-    if "--check" in sys.argv:
+# --- Montagem do painel (funções puras: dados dos cards -> dicionário do painel) ---
+
+def column(title, level, items):
+    """Coluna do kanban; vazia, continua na tela com um aviso."""
+    block = {"title": title, "level": level}
+    if items:
+        block["sections"] = [{"level": level, "items": [card_item(c) for c in items]}]
+    else:
+        block["message"] = "Nenhum card."
+    return block
+
+
+def card_item(c):
+    overline = c["status"]
+    if c["expected"] and c["expected"] != c["status"]:
+        overline += f" → devia estar em {c['expected']}"
+    details = [{"text": f"{p['repo']} #{p['number']} — {p['state']}", "url": p["url"]} for p in c["prs"]]
+    details += [{"text": f"branch {b}"} for b in c["branches"]]
+    return {
+        "overline": overline,
+        "title": f"{c['title']} (#{c['number']})",
+        "url": c["url"],
+        "level": "warning" if c["level"] == "weak" else c["level"],
+        "note": c["reason"],
+        "details": details,
+    }
+
+
+def cards_blocks(cards):
+    """Colunas do kanban, pela situação de cada card."""
+    return [column(title, level, [c for c in cards if c["level"] == key]) for title, level, key in (
+        ("Coluna errada", "error", "error"),
+        ("Para conferir", "warning", "weak"),
+        ("Coluna certa", "ok", "ok"),
+    )]
+
+
+def build_painel(cards, error, now):
+    pending = pending_config()
+    painel = {
+        "kind": "painel",
+        "title": "Cards" if pending else BOARD_TITLE,
+        "subtitle": f"{now:%d/%m/%Y %H:%M}" + ("" if pending else f" · {COL_DEV} e {COL_REVIEW}"),
+    }
+    if error:
+        painel["blocks"] = [{"message": f"Não consegui validar os cards: {error[:200]}"}]
+    elif not cards:
+        painel["blocks"] = [{"message": "Nenhum card seu nessas colunas."}]
+    else:
+        painel["layout"] = "kanban"
+        painel["blocks"] = cards_blocks(cards)
+    return painel
+
+
+def load_cards():
+    """(cards, erro): a conferência dos cards nunca levanta exceção.
+    (None, None) quando ela está desligada (CARDS_ENABLED = False)."""
+    if CARDS_ENABLED is False:
+        return None, None
+    try:
+        return scan_cards(), None
+    except Exception as ex:  # noqa: BLE001 - qualquer falha dos cards vira mensagem no painel
+        return [], str(ex)
+
+
+def write_painel(path, now=None):
+    """Grava o painel de cards inteiro em `path`. Com os cards desligados, não grava e
+    apaga o arquivo se ele existir. Devolve True se gravou."""
+    cards, error = load_cards()
+    if cards is None and error is None:
+        if os.path.lexists(path):
+            os.remove(path)
+        return False
+    painel = build_painel(cards, error, now or datetime.datetime.now())
+    os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(painel, f, ensure_ascii=False, indent=2)
+    return True
+
+
+def main(argv):
+    if "--check" in argv:
         # Usado no primeiro uso: lista o que falta configurar (código 3) ou diz que está pronto.
         missing = pending_config()
         if missing:
             print("PENDENTE: " + ", ".join(missing))
-            sys.exit(3)
+            return 3
         print("CONFIGURADA" if CARDS_ENABLED else "CONFIGURADA (cards desligados)")
-        sys.exit(0)
+        return 0
+    if "--write" in argv:
+        i = argv.index("--write")
+        if i + 1 >= len(argv):
+            print("Uso: cards.py --write <painel.json>", file=sys.stderr)
+            return 64
+        path = argv[i + 1]
+        print(path if write_painel(path) else "Cards desligados: nada gravado.")
+        return 0
     json.dump(scan_cards(), sys.stdout, ensure_ascii=False, indent=2)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

@@ -39,6 +39,8 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
 
 [Files]
+; O curinga leva também o utas-scan.exe (comando de terminal), gerado antes por dart compile exe.
+; A pasta "paineis" (JSONs do usuário) não é do instalador: nasce no primeiro uso e sobrevive a reinstalar e desinstalar.
 Source: "..\..\build\windows\x64\runner\Release\*"; DestDir: "{app}"; Flags: recursesubdirs createallsubdirs ignoreversion
 
 [Icons]
