@@ -1,7 +1,7 @@
 import 'dart:convert';
-import 'dart:math' as math;
 
 import 'gh.dart';
+import 'paralelo.dart';
 
 /// Situação de uma PR aberta, com as mesmas chaves do antigo `scan.py`.
 class PrStatus {
@@ -211,34 +211,20 @@ Future<List<PrStatus>> scanPrs(GhRunner gh, {String? owner}) async {
     if (owner != null && owner.isNotEmpty) ...['--owner', owner],
   ]);
   final list = jsonDecode(out) as List;
-  final report = List<PrStatus?>.filled(list.length, null);
-  var next = 0;
-
-  Future<void> worker() async {
-    while (next < list.length) {
-      final i = next++;
-      final raw = list[i];
-      final full = raw['repository']['nameWithOwner'] as String;
-      final number = raw['number'] as int;
-      try {
-        report[i] = await _scanOne(gh, full, number);
-      } catch (e) {
-        if (e is GhNaoInstalado || e is GhNaoAutenticado) {
-          next = list.length; // Nenhuma outra PR vai funcionar.
-          rethrow;
-        }
-        report[i] = PrStatus.comErro(
-          repo: full,
-          number: number,
-          url: raw['url'] as String? ?? '',
-          error: '$e',
-        );
-      }
+  return emFila(list, maxPrsEmParalelo, (dynamic raw) async {
+    final full = raw['repository']['nameWithOwner'] as String;
+    final number = raw['number'] as int;
+    try {
+      return await _scanOne(gh, full, number);
+    } catch (e) {
+      // Sem o gh ou sem login, nenhuma outra PR vai funcionar.
+      if (e is GhNaoInstalado || e is GhNaoAutenticado) rethrow;
+      return PrStatus.comErro(
+        repo: full,
+        number: number,
+        url: raw['url'] as String? ?? '',
+        error: '$e',
+      );
     }
-  }
-
-  await Future.wait([
-    for (var w = 0; w < math.min(maxPrsEmParalelo, list.length); w++) worker(),
-  ]);
-  return report.cast<PrStatus>();
+  });
 }
