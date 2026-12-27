@@ -7,7 +7,7 @@ Concluída. O Utas usa o `material_ui` em todas as telas, e as explicações sã
 - Review: duas rodadas, sem bugs confirmados pelo revisor. A tentativa de centralizar o cabeçalho das tabelas foi desfeita (veja abaixo).
 - `flutter analyze` sem avisos e `flutter test` passando.
 - `flutter build windows --release` gerado, e o app abre com `examples/demo.json`.
-- A conferência visual, comparando com a versão anterior, não foi feita pelo fluxo.
+- O usuário conferiu o app em modo debug e aprovou o visual.
 
 ## Pendências
 
@@ -15,7 +15,6 @@ Nenhuma.
 
 ## A confirmar antes do merge
 
-- **Cabeçalho das tabelas:** era sempre centralizado e agora segue o alinhamento da coluna, à esquerda por padrão. É uma diferença visível em relação a "o visual não muda". Outras opções: escrever `:---:` no JSON, que centraliza a coluna inteira, ou manter no app um leitor de tabelas próprio (cerca de 200 linhas).
 - **`[1]` com endereço definido no texto (`[1]: https://...`):** é mostrado como link, sem os colchetes. Sem endereço, aparece `[1]`. Outra opção: mostrar sempre `[1]`, sem link.
 
 ## Fluxo de ponta a ponta
@@ -62,6 +61,7 @@ Depois, clique no link (abre o navegador), selecione o bloco de código, copie p
 
 ## Limitações conhecidas
 
+- O cabeçalho das tabelas, antes sempre centralizado, segue o alinhamento da coluna. Para centralizar a coluna inteira, use `:---:` no JSON.
 - O build do macOS só roda no CI, ao criar uma tag. Não foi verificado.
 - Pequenas diferenças de espaçamento em relação ao componente antigo, aceitas no pitch.
 
@@ -76,3 +76,4 @@ Depois, clique no link (abre o navegador), selecione o bloco de código, copie p
 - **2026-12-27 · execução** — o `tableBuilder` do `gpt_markdown` 1.4.2 só entrega o texto das células, sem negrito, código e links → a tabela passa a ser montada pelo app, com um `MarkdownBlockSyntax` próprio (`blockComponents`) e cada célula renderizada como Markdown; cabeçalho sem o `|` inicial ganha um antes da leitura; como no componente antigo, tabela larga quebra o texto em vez de rolar na horizontal. Substitui: 2026-12-27 · review (uso do `tableBuilder`). (fluxo)
 - **2026-12-27 · review** — o `tableBuilder` do `gpt_markdown` 1.4.2 só entrega texto puro, e centralizar o cabeçalho sem perder negrito, código e links exigiu um leitor de tabelas próprio, com caractere invisível na cópia → desfazer e voltar ao `GptMarkdownStyleSheet`, como manda o plano; o cabeçalho segue o alinhamento da coluna (`:---:` centraliza). Substitui: 2026-12-27 · review (rodada C1.1). (fluxo, a confirmar)
 - **2026-12-27 · review** — rodada C1.2 → sem problemas; nenhum bug aceito nem descartado. (fluxo)
+- **2026-12-27 · verificação manual** — conferência do app em debug com o JSON de teste, a demo e o painel → visual aprovado, com o cabeçalho das tabelas pelo alinhamento da coluna. Confirma: 2026-12-27 · review (cabeçalho das tabelas pelo `GptMarkdownStyleSheet`). (usuário)
