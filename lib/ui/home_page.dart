@@ -2,10 +2,8 @@ import 'dart:async';
 
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/gestures.dart' show kMiddleMouseButton;
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:markdown_widget/markdown_widget.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
 
 import '../core/gh.dart';
@@ -14,6 +12,7 @@ import '../models/painel.dart';
 import '../services/presentation_loader.dart';
 import 'app_colors.dart';
 import 'code_view.dart';
+import 'explicacao_markdown.dart';
 import 'painel_view.dart';
 
 class HomePage extends StatefulWidget {
@@ -635,30 +634,6 @@ class _ExplanationPanel extends StatelessWidget {
     required this.total,
   });
 
-  static final _markdownConfig = MarkdownConfig.darkConfig.copy(configs: [
-    // Sem `color` aqui: o markdown_widget dá prioridade ao estilo do pai, o
-    // que apagaria o verde do código inline. A cor vem do tema.
-    const PConfig(textStyle: TextStyle(fontSize: 15, height: 1.6)),
-    const CodeConfig(
-      style: TextStyle(
-        fontFamily: 'Consolas',
-        fontFamilyFallback: ['Menlo', 'SF Mono', 'monospace'],
-        fontSize: 13.5,
-        color: AppColors.accent,
-        backgroundColor: AppColors.surface,
-      ),
-    ),
-    const LinkConfig(
-      style: TextStyle(
-          color: AppColors.accent, decoration: TextDecoration.underline),
-    ),
-    TableConfig(
-      border: TableBorder.all(color: AppColors.border),
-      headerRowDecoration: const BoxDecoration(color: AppColors.surface),
-      headerStyle: const TextStyle(fontWeight: FontWeight.w600),
-    ),
-  ]);
-
   @override
   Widget build(BuildContext context) {
     return ListView(
@@ -684,11 +659,7 @@ class _ExplanationPanel extends StatelessWidget {
             padding: const EdgeInsets.only(bottom: 12),
             child: _Banner(text: w, kind: _BannerKind.warning),
           ),
-        MarkdownBlock(
-          data: step.step.text,
-          selectable: true,
-          config: _markdownConfig,
-        ),
+        ExplicacaoMarkdown(text: step.step.text),
       ],
     );
   }
