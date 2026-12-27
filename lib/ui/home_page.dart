@@ -11,6 +11,7 @@ import '../core/pasta_padrao.dart';
 import '../models/painel.dart';
 import '../services/presentation_loader.dart';
 import 'app_colors.dart';
+import 'barra_titulo.dart';
 import 'code_view.dart';
 import 'explicacao_markdown.dart';
 import 'painel_view.dart';
@@ -287,17 +288,14 @@ class _HomePageState extends State<HomePage> {
   }
 
   Widget _buildPainel(_PresentationTab tab, LoadedPainel loaded) {
-    return Column(
-      children: [
-        if (tab.error != null)
-          Padding(
-            padding: const EdgeInsets.all(12),
-            child: _Banner(text: tab.error!, kind: _BannerKind.error),
-          ),
-        Expanded(
-          child: PainelView(painel: loaded.painel, onReload: _reload),
-        ),
-      ],
+    return PainelView(
+      painel: loaded.painel,
+      jsonPath: loaded.jsonPath,
+      updatedAt: loaded.updatedAt,
+      onReload: _reload,
+      banner: tab.error == null
+          ? null
+          : _Banner(text: tab.error!, kind: _BannerKind.error),
     );
   }
 
@@ -308,11 +306,9 @@ class _HomePageState extends State<HomePage> {
         _TopBar(
           title: loaded.presentation.title,
           filePath: step.filePath,
-          root: loaded.root,
           range: '${step.startLine}–${step.endLine}',
           onReload: _reload,
         ),
-        const _HDivider(),
         if (tab.error != null)
           Padding(
             padding: const EdgeInsets.all(12),
@@ -407,67 +403,24 @@ class _EmptyState extends StatelessWidget {
 class _TopBar extends StatelessWidget {
   final String title;
   final String filePath;
-  final String root;
   final String range;
   final VoidCallback onReload;
 
   const _TopBar({
     required this.title,
     required this.filePath,
-    required this.root,
     required this.range,
     required this.onReload,
   });
 
-  /// Caminho relativo à raiz da apresentação, quando o arquivo está dentro
-  /// dela; caso contrário, o caminho absoluto.
-  String get _displayPath => p.isWithin(root, filePath)
-      ? p.relative(filePath, from: root)
-      : filePath;
-
   @override
   Widget build(BuildContext context) {
-    return SizedBox(
-      height: 44,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16),
-        child: Row(
-          children: [
-            Text(title,
-                style: const TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w600,
-                    color: AppColors.textPrimary)),
-            const SizedBox(width: 20),
-            const Icon(Icons.description_outlined,
-                size: 15, color: AppColors.textMuted),
-            const SizedBox(width: 6),
-            Text(p.basename(filePath),
-                style: const TextStyle(
-                    fontSize: 13, color: AppColors.textSecondary)),
-            const SizedBox(width: 8),
-            Text('linhas $range',
-                style:
-                    const TextStyle(fontSize: 13, color: AppColors.textMuted)),
-            const SizedBox(width: 20),
-            Expanded(
-              child: Tooltip(
-                message: filePath,
-                child: Text(
-                  _displayPath,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                      fontSize: 12, color: AppColors.textMuted),
-                ),
-              ),
-            ),
-            _IconGhostButton(
-              tooltip: 'Recarregar (F5)',
-              icon: Icons.refresh,
-              onPressed: onReload,
-            ),
-          ],
-        ),
+    return BarraTitulo(
+      title: title,
+      onReload: onReload,
+      details: DetalhesArquivo(
+        filePath: filePath,
+        info: 'linhas $range',
       ),
     );
   }
@@ -499,6 +452,8 @@ class _TabStrip extends StatelessWidget {
             child: SingleChildScrollView(
               scrollDirection: Axis.horizontal,
               child: Row(
+                // A aba ocupa a altura da faixa: sem zona morta para o clique.
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   for (var i = 0; i < tabs.length; i++)
                     _TabChip(
@@ -511,7 +466,7 @@ class _TabStrip extends StatelessWidget {
               ),
             ),
           ),
-          _IconGhostButton(
+          IconGhostButton(
             tooltip: 'Abrir JSON em nova aba (Ctrl+O)',
             icon: Icons.add,
             onPressed: onOpen,
@@ -797,33 +752,6 @@ class _GhostButton extends StatelessWidget {
         overlayColor: AppColors.textPrimary,
       ),
       child: Row(mainAxisSize: MainAxisSize.min, children: children),
-    );
-  }
-}
-
-class _IconGhostButton extends StatelessWidget {
-  final String tooltip;
-  final IconData icon;
-  final VoidCallback onPressed;
-
-  const _IconGhostButton({
-    required this.tooltip,
-    required this.icon,
-    required this.onPressed,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return IconButton(
-      tooltip: tooltip,
-      onPressed: onPressed,
-      icon: Icon(icon, size: 18),
-      color: AppColors.textMuted,
-      hoverColor: AppColors.surface,
-      highlightColor: AppColors.border,
-      style: IconButton.styleFrom(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
-      ),
     );
   }
 }

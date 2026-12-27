@@ -66,6 +66,8 @@ Future<List<Uri>> _pump(
       home: Scaffold(
         body: PainelView(
           painel: painel ?? _painel(),
+          jsonPath: 'pasta/painel.json',
+          updatedAt: DateTime(2026, 12, 27, 14, 5),
           onOpenLink: opened.add,
           onReload: onReload ?? () {},
         ),
@@ -81,12 +83,55 @@ void main() {
   ) async {
     await _pump(tester, const Size(1400, 900));
     expect(find.text('PRs abertas'), findsOneWidget);
-    expect(find.text('08/12/2026 09:00'), findsOneWidget);
+    expect(
+      find.textContaining('atualizado em 08/12/2026 09:00'),
+      findsOneWidget,
+    );
+    expect(find.textContaining('27/12/2026'), findsNothing);
     expect(find.text('COM IMPEDITIVO'), findsOneWidget);
     expect(find.text('2'), findsOneWidget);
     expect(find.text('conflito'), findsOneWidget);
     expect(find.text('motivo'), findsOneWidget);
     expect(find.text('Nenhuma PR aberta.'), findsOneWidget);
+  });
+
+  testWidgets('sem data no subtítulo, a barra usa a do arquivo', (tester) async {
+    await _pump(
+      tester,
+      const Size(1400, 900),
+      painel: Painel.fromJson({
+        'kind': 'painel',
+        'subtitle': 'Time A',
+        'blocks': [
+          {'message': 'Nada.'},
+        ],
+      }),
+    );
+    expect(
+      find.textContaining('atualizado em 27/12/2026 14:05 · Time A'),
+      findsOneWidget,
+    );
+    expect(find.textContaining('painel.json'), findsOneWidget);
+    // O caminho só aparece ao passar o mouse.
+    expect(find.textContaining('pasta/'), findsNothing);
+    expect(find.byTooltip('pasta/painel.json'), findsOneWidget);
+  });
+
+  testWidgets('barra completa cabe em janela estreita', (tester) async {
+    await _pump(
+      tester,
+      // A fonte de teste é quase duas vezes mais larga que a real.
+      const Size(640, 600),
+      painel: Painel(
+        title: 'Um título de painel bem comprido para a janela',
+        source: PainelSource.fromJson({
+          'type': 'github-prs',
+          'refreshMinutes': 2,
+        }),
+        blocks: const [PainelBlock(message: 'Nada.')],
+      ),
+    );
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('blocos lado a lado em janela larga', (tester) async {
@@ -256,10 +301,10 @@ void main() {
   testWidgets('painel estático não mostra a periodicidade', (tester) async {
     await _pump(tester, const Size(1400, 900));
     expect(find.textContaining('a cada'), findsNothing);
-    expect(find.text('Recarregar'), findsOneWidget);
+    expect(find.byTooltip('Recarregar (F5)'), findsOneWidget);
   });
 
-  testWidgets('recarregar: ícone, texto à direita dele, na borda da página', (
+  testWidgets('recarregar: ícone na borda da barra, periodicidade à esquerda', (
     tester,
   ) async {
     var cliques = 0;
@@ -271,9 +316,9 @@ void main() {
     );
     final icone = tester.getRect(find.byIcon(Icons.refresh));
     final texto = tester.getRect(find.text('a cada 15 min'));
-    expect(texto.left, greaterThan(icone.right));
-    expect(tester.getRect(find.byType(OutlinedButton)).right, 1400 - 20);
-    await tester.tap(find.text('a cada 15 min'));
+    expect(texto.right, lessThan(icone.left));
+    expect(tester.getRect(find.byType(IconButton)).right, 1400 - 16);
+    await tester.tap(find.byIcon(Icons.refresh));
     expect(cliques, 1);
   });
 

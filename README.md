@@ -128,7 +128,11 @@ Relatório genérico, sem relação com código: blocos lado a lado (empilham qu
   precisa de `sections` ou de `message` (texto no lugar das seções).
 - `layout` (opcional): `"kanban"` transforma cada bloco numa coluna da altura da tela, com
   rolagem própria e a contagem ao lado do título; em janela estreita, as colunas rolam para
-  o lado. O `level` do bloco dá a cor do título da coluna. Sem `layout`, vale `"blocos"`.
+  o lado. O `level` do bloco dá a cor do título da coluna. Sem `layout`, vale `"blocos"`. Exemplo:
+  [`examples/kanban.json`](examples/kanban.json).
+- O cabeçalho mostra o nome do arquivo e "atualizado em ..."; o caminho completo aparece ao
+  passar o mouse. A data é a do `subtitle`, se ele começar com `dd/mm/aaaa`; senão, a da
+  última gravação do JSON (ou a da busca, num painel com fonte).
 - `level`: `ok` (verde), `warning` (amarelo), `error` (vermelho) ou `neutral` (cinza). O
   padrão da seção é `neutral`; o do item é o da seção. As `tags` usam a cor do item.
 - Item ou detalhe com `url` abre no navegador padrão ao clicar (o cursor só muda neles).
@@ -154,7 +158,7 @@ Se alguma PR não puder ser lida, aparece a coluna "Não consegui ler". Exemplo:
 
 - `source` e `blocks` são exclusivos: os dois juntos não abrem.
 - `refreshMinutes` (opcional): de quantos em quantos minutos o painel se atualiza. Padrão
-  15; o mínimo é 5 (um valor menor vira 5). O botão de recarregar, à direita no cabeçalho,
+  15; o mínimo é 5 (um valor menor vira 5). O cabeçalho, ao lado do botão de recarregar,
   mostra "a cada N min" e, se o JSON pediu menos que o mínimo, um ícone de aviso com o
   valor pedido.
 - `owner` (opcional): só as PRs deste dono (organização ou usuário).
