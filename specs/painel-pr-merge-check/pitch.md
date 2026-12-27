@@ -161,7 +161,7 @@ R: Não. O agendamento fica como está.
             {
               "overline": "api",
               "title": "Exporta o relatório mensal em CSV (#123)",
-              "subtitle": "feat/fotos-obra → main",
+              "subtitle": "feat/exporta-csv → main",
               "url": "https://github.com/...",
               "level": "error",
               "tags": ["conflito com a base", "CI falhando: lint"],

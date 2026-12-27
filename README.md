@@ -109,7 +109,7 @@ Relatório genérico, sem relação com código: blocos lado a lado (empilham qu
             {
               "overline": "api",
               "title": "Exporta o relatório mensal em CSV (#123)",
-              "subtitle": "feat/fotos-obra → main",
+              "subtitle": "feat/exporta-csv → main",
               "url": "https://github.com/...",
               "tags": ["conflito com a base", "CI falhando: lint"],
               "note": null,
