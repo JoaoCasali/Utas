@@ -4,7 +4,9 @@ import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../models/painel.dart';
+import '../services/presentation_loader.dart' show formatarDataHora;
 import 'app_colors.dart';
+import 'barra_titulo.dart';
 
 /// Largura mínima de um bloco: abaixo disso os blocos empilham.
 const double painelMinBlockWidth = 380;
@@ -26,11 +28,20 @@ Future<void> _launchInBrowser(Uri uri) async {
   PainelLevel.neutral => (AppColors.textSecondary, AppColors.neutralFill),
 };
 
-/// Tela de um painel: cabeçalho, blocos lado a lado (empilhados em janela
-/// estreita) e rolagem vertical.
+/// Tela de um painel: barra de título fixa, blocos lado a lado (empilhados em
+/// janela estreita) e rolagem vertical.
 class PainelView extends StatelessWidget {
   final Painel painel;
+
+  /// Caminho do JSON, mostrado na barra de título.
+  final String jsonPath;
+
+  /// Hora dos dados, usada quando o subtítulo não começa com uma data.
+  final DateTime? updatedAt;
   final VoidCallback? onReload;
+
+  /// Aviso entre a barra de título e os blocos.
+  final Widget? banner;
 
   /// Chamado ao clicar num item ou detalhe com link. O padrão abre o
   /// endereço no navegador.
@@ -39,7 +50,10 @@ class PainelView extends StatelessWidget {
   const PainelView({
     super.key,
     required this.painel,
+    required this.jsonPath,
+    this.updatedAt,
     this.onReload,
+    this.banner,
     this.onOpenLink = _launchInBrowser,
   });
 
@@ -50,21 +64,28 @@ class PainelView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    return Column(
+      children: [
+        _Header(
+          painel: painel,
+          jsonPath: jsonPath,
+          updatedAt: updatedAt,
+          onReload: onReload,
+        ),
+        if (banner != null)
+          Padding(padding: const EdgeInsets.all(12), child: banner),
+        Expanded(child: _buildBlocks()),
+      ],
+    );
+  }
+
+  Widget _buildBlocks() {
     if (painel.layout == PainelLayout.kanban) {
       return Padding(
         padding: const EdgeInsets.all(_pagePadding),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            _Header(painel: painel, onReload: onReload),
-            const SizedBox(height: 16),
-            Expanded(
-              child: KeyedSubtree(
-                key: const ValueKey('painel-blocks'),
-                child: _Kanban(blocks: painel.blocks, onOpen: _open),
-              ),
-            ),
-          ],
+        child: KeyedSubtree(
+          key: const ValueKey('painel-blocks'),
+          child: _Kanban(blocks: painel.blocks, onOpen: _open),
         ),
       );
     }
@@ -74,37 +95,28 @@ class PainelView extends StatelessWidget {
         final fit = ((available + _gap) / (painelMinBlockWidth + _gap)).floor();
         final columns = math.max(1, math.min(fit, painel.blocks.length));
 
-        // Todos os blocos numa linha só: cabeçalho fixo e cada bloco com a
-        // própria rolagem. Empilhados (ou em várias linhas): uma rolagem só.
+        // Todos os blocos numa linha só: cada bloco com a própria
+        // rolagem. Empilhados (ou em várias linhas): uma rolagem só.
         if (columns > 1 && columns >= painel.blocks.length) {
           return Padding(
             padding: const EdgeInsets.all(_pagePadding),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                _Header(painel: painel, onReload: onReload),
-                const SizedBox(height: 20),
-                Expanded(
-                  child: KeyedSubtree(
-                    key: const ValueKey('painel-blocks'),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        for (var i = 0; i < painel.blocks.length; i++) ...[
-                          if (i > 0) const SizedBox(width: _gap),
-                          Expanded(
-                            child: _BlockView(
-                              block: painel.blocks[i],
-                              onOpen: _open,
-                              scrollKey: ValueKey('painel-block-scroll-$i'),
-                            ),
-                          ),
-                        ],
-                      ],
+            child: KeyedSubtree(
+              key: const ValueKey('painel-blocks'),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  for (var i = 0; i < painel.blocks.length; i++) ...[
+                    if (i > 0) const SizedBox(width: _gap),
+                    Expanded(
+                      child: _BlockView(
+                        block: painel.blocks[i],
+                        onOpen: _open,
+                        scrollKey: ValueKey('painel-block-scroll-$i'),
+                      ),
                     ),
-                  ),
-                ),
-              ],
+                  ],
+                ],
+              ),
             ),
           );
         }
@@ -135,16 +147,9 @@ class PainelView extends StatelessWidget {
         return SingleChildScrollView(
           key: const ValueKey('painel-scroll'),
           padding: const EdgeInsets.all(_pagePadding),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              _Header(painel: painel, onReload: onReload),
-              const SizedBox(height: 20),
-              KeyedSubtree(
-                key: const ValueKey('painel-blocks'),
-                child: Column(children: rows),
-              ),
-            ],
+          child: KeyedSubtree(
+            key: const ValueKey('painel-blocks'),
+            child: Column(children: rows),
           ),
         );
       },
@@ -152,100 +157,65 @@ class PainelView extends StatelessWidget {
   }
 }
 
+/// Barra de título do painel. Com fonte, mostra "a cada N min" ao lado do
+/// botão de recarregar e avisa quando o JSON pediu menos que o mínimo.
 class _Header extends StatelessWidget {
   final Painel painel;
+  final String jsonPath;
+  final DateTime? updatedAt;
   final VoidCallback? onReload;
 
-  const _Header({required this.painel, this.onReload});
+  const _Header({
+    required this.painel,
+    required this.jsonPath,
+    this.updatedAt,
+    this.onReload,
+  });
 
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      children: [
-        // Ocupa a sobra inteira, para o botão ficar na borda direita.
-        Expanded(
-          child: Row(
-            children: [
-              Flexible(
-                child: Text(
-                  painel.title,
-                  style: const TextStyle(
-                    fontSize: 20,
-                    fontWeight: FontWeight.w600,
-                    color: AppColors.textPrimary,
-                  ),
-                ),
-              ),
-              if (painel.subtitle != null) ...[
-                const SizedBox(width: 12),
-                Text(
-                  painel.subtitle!,
-                  style: const TextStyle(
-                    fontSize: 14,
-                    color: AppColors.textMuted,
-                  ),
-                ),
-              ],
-            ],
-          ),
-        ),
-        if (onReload != null) ...[
-          const SizedBox(width: 12),
-          _ReloadButton(source: painel.source, onPressed: onReload!),
-        ],
-      ],
-    );
+  static final _comecaComData = RegExp(r'^\d{2}/\d{2}/\d{4}');
+
+  /// "atualizado em ...". A data do subtítulo, posta por quem gerou o painel,
+  /// vale mais que a do arquivo, que muda ao copiar ou baixar.
+  String? get _info {
+    final subtitle = painel.subtitle?.trim() ?? '';
+    if (_comecaComData.hasMatch(subtitle)) return 'atualizado em $subtitle';
+    final parts = [
+      if (updatedAt != null) 'atualizado em ${formatarDataHora(updatedAt!)}',
+      if (subtitle.isNotEmpty) subtitle,
+    ];
+    return parts.isEmpty ? null : parts.join(' · ');
   }
-}
-
-/// Botão de recarregar: ícone e, à direita, "a cada N min" (ou "Recarregar"
-/// num painel sem fonte). Avisa quando o JSON pediu menos que o mínimo.
-class _ReloadButton extends StatelessWidget {
-  final PainelSource? source;
-  final VoidCallback onPressed;
-
-  const _ReloadButton({required this.source, required this.onPressed});
 
   @override
   Widget build(BuildContext context) {
-    final source = this.source;
+    final source = painel.source;
     final ajustado = source != null && source.ajustadoAoMinimo;
-    return Tooltip(
-      message: ajustado
+    const muted = TextStyle(fontSize: 13, color: AppColors.textMuted);
+    return BarraTitulo(
+      title: painel.title,
+      details: DetalhesArquivo(filePath: jsonPath, info: _info),
+      status: source == null
+          ? null
+          : Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (ajustado) ...[
+                  const Icon(
+                    Icons.warning_amber,
+                    size: 14,
+                    color: AppColors.warning,
+                  ),
+                  const SizedBox(width: 6),
+                ],
+                Text('a cada ${source.refreshMinutes} min', style: muted),
+              ],
+            ),
+      reloadTooltip: ajustado
           ? 'Recarregar (F5)\n'
                 'O JSON pede ${source.requestedMinutes} min; '
                 'o mínimo é ${PainelSource.minRefreshMinutes} min.'
           : 'Recarregar (F5)',
-      child: OutlinedButton(
-        onPressed: onPressed,
-        style: OutlinedButton.styleFrom(
-          foregroundColor: AppColors.textSecondary,
-          side: const BorderSide(color: AppColors.border),
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Icon(Icons.refresh, size: 18),
-            const SizedBox(width: 8),
-            Text(
-              source == null
-                  ? 'Recarregar'
-                  : 'a cada ${source.refreshMinutes} min',
-              style: const TextStyle(fontSize: 13),
-            ),
-            if (ajustado) ...[
-              const SizedBox(width: 6),
-              const Icon(
-                Icons.warning_amber,
-                size: 14,
-                color: AppColors.warning,
-              ),
-            ],
-          ],
-        ),
-      ),
+      onReload: onReload,
     );
   }
 }

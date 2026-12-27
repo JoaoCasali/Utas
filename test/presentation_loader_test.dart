@@ -386,6 +386,7 @@ void main() {
       final d = await DocumentLoader.load(path, gh: gh) as LoadedPainel;
       expect(d.source, isNull);
       expect(d.fetchedAt, isNull);
+      expect(d.updatedAt, isNotNull);
       expect(gh.chamadas, isEmpty);
     });
   });

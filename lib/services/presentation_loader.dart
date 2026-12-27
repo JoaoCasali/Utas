@@ -26,10 +26,17 @@ class LoadedPainel extends LoadedDocument {
   /// Hora da busca, quando o painel vem de uma fonte.
   final DateTime? fetchedAt;
 
+  /// Hora em que o JSON foi gravado, quando os blocos vêm prontos nele.
+  final DateTime? modifiedAt;
+
+  /// Hora dos dados: a da busca ou a do arquivo.
+  DateTime? get updatedAt => fetchedAt ?? modifiedAt;
+
   const LoadedPainel({
     required super.jsonPath,
     required this.painel,
     this.fetchedAt,
+    this.modifiedAt,
   });
 }
 
@@ -101,7 +108,11 @@ class DocumentLoader {
         final painel = Painel.fromJson(decoded);
         final source = painel.source;
         if (source == null) {
-          return LoadedPainel(jsonPath: absJson, painel: painel);
+          return LoadedPainel(
+            jsonPath: absJson,
+            painel: painel,
+            modifiedAt: await File(absJson).lastModified(),
+          );
         }
         final prs = await scanPrs(
           gh ?? const ProcessGhRunner(),

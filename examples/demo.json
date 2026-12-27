@@ -5,11 +5,11 @@
   "steps": [
     {
       "title": "Ponto de entrada",
-      "text": "O app recebe o caminho do JSON como **primeiro argumento** que não começa com `-`.\n\nSem argumento, abre a tela inicial com o botão *Abrir JSON*.",
+      "text": "Cada argumento que não começa com `-` é o caminho de um JSON e abre em **uma aba**.\n\nSem argumento, abre a tela inicial com o botão *Abrir JSON*.",
       "file": "lib/main.dart",
-      "startLine": 8,
-      "endLine": 12,
-      "snippet": "void main(List<String> args) {\n  WidgetsFlutterBinding.ensureInitialized();\n  final initialPath = args.where((a) => !a.startsWith('-')).firstOrNull;\n  runApp(UtasApp(initialPath: initialPath));\n}"
+      "startLine": 20,
+      "endLine": 35,
+      "snippet": "Future<void> main(List<String> args) async {\n  WidgetsFlutterBinding.ensureInitialized();\n  final initialPaths =\n      args.where((a) => !a.startsWith('-')).map(pathFromUtasArg).toList();\n\n  // Antes do runApp: a janela só aparece depois do primeiro frame, então a\n  // segunda instância sai sem nunca mostrar a sua.\n  if (await SingleInstance.forwardToRunning(initialPaths)) exit(0);\n  final instance = await SingleInstance.listen();\n  await garantirPastaPadrao();\n\n  runApp(UtasApp(\n    initialPaths: initialPaths,\n    openRequests: instance?.openRequests,\n  ));\n}"
     },
     {
       "title": "Linhas desatualizadas",
@@ -23,8 +23,8 @@
       "title": "Rolagem até o trecho",
       "text": "Ao trocar de etapa, a visualização **centraliza** o intervalo destacado. Se o trecho for maior que a tela, alinha o início no topo.",
       "file": "lib/ui/code_view.dart",
-      "startLine": 98,
-      "endLine": 121
+      "startLine": 94,
+      "endLine": 115
     }
   ]
 }
