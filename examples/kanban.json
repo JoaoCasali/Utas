@@ -1,0 +1,69 @@
+{
+  "$schema": "../schema/utas-painel.schema.json",
+  "kind": "painel",
+  "title": "Quadro da semana",
+  "subtitle": "27/12/2026 09:00",
+  "layout": "kanban",
+  "blocks": [
+    {
+      "title": "Bloqueadas",
+      "level": "error",
+      "sections": [
+        {
+          "level": "error",
+          "items": [
+            {
+              "overline": "loja",
+              "title": "Calcular o frete no carrinho (#12)",
+              "url": "https://github.com/",
+              "tags": ["sem credencial de teste"],
+              "note": "aguardando o acesso à API de entregas"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "title": "Em andamento",
+      "level": "warning",
+      "sections": [
+        {
+          "title": "Desenvolvimento",
+          "level": "warning",
+          "items": [
+            {
+              "overline": "loja",
+              "title": "Filtrar produtos por preço (#15)",
+              "subtitle": "feat/filtro-preco → main",
+              "url": "https://github.com/",
+              "details": [
+                { "text": "loja #16: OPEN", "url": "https://github.com/" },
+                { "text": "falta o teste de tela" }
+              ]
+            }
+          ]
+        },
+        {
+          "title": "Revisão",
+          "items": [
+            { "overline": "blog", "title": "Paginar a lista de posts (#8)", "subtitle": "feat/paginacao → main" }
+          ]
+        }
+      ]
+    },
+    {
+      "title": "Concluídas",
+      "level": "ok",
+      "sections": [
+        {
+          "level": "ok",
+          "items": [
+            { "overline": "blog", "title": "Corrigir o título da página inicial (#5)", "tags": ["publicada"] },
+            { "overline": "loja", "title": "Atualizar as dependências (#9)", "tags": ["publicada"] }
+          ]
+        }
+      ]
+    },
+    { "title": "Próximas", "message": "Nada planejado ainda." }
+  ]
+}
