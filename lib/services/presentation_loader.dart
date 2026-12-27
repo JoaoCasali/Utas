@@ -3,7 +3,10 @@ import 'dart:io';
 
 import 'package:path/path.dart' as p;
 
+import '../core/cards_painel.dart';
+import '../core/cards_scan.dart';
 import '../core/gh.dart';
+import '../core/github_cards.dart';
 import '../core/pr_scan.dart';
 import '../core/prs_painel.dart';
 import '../models/painel.dart';
@@ -114,10 +117,33 @@ class DocumentLoader {
             modifiedAt: await File(absJson).lastModified(),
           );
         }
-        final prs = await scanPrs(
-          gh ?? const ProcessGhRunner(),
-          owner: source.owner,
-        );
+        final runner = gh ?? const ProcessGhRunner();
+        final String defaultTitle;
+        final List<Map<String, dynamic>> blocks;
+        final bool kanban;
+        switch (source) {
+          case GithubPrsSource():
+            final prs = await scanPrs(runner, owner: source.owner);
+            defaultTitle = 'PRs abertas';
+            blocks = prsBlocks(prs);
+            kanban = prs.isNotEmpty;
+          case GithubCardsSource():
+            defaultTitle = 'Meus cards';
+            var achou = false;
+            List<Map<String, dynamic>> lidos;
+            try {
+              final cards = await scanCards(runner, source);
+              lidos = cardsBlocks(cards);
+              achou = cards.isNotEmpty;
+            } on ColunasInexistentes catch (e) {
+              // Não é falha de atualização: os cards antigos saem da tela.
+              lidos = [
+                {'message': '$e'},
+              ];
+            }
+            blocks = lidos;
+            kanban = achou;
+        }
         final fetchedAt = (now ?? DateTime.now)();
         final title = decoded['title'];
         return LoadedPainel(
@@ -126,12 +152,12 @@ class DocumentLoader {
           painel: Painel(
             title: title is String && title.trim().isNotEmpty
                 ? title
-                : 'PRs abertas',
+                : defaultTitle,
             subtitle: formatarDataHora(fetchedAt),
             source: source,
-            layout: prs.isEmpty ? PainelLayout.blocos : PainelLayout.kanban,
+            layout: kanban ? PainelLayout.kanban : PainelLayout.blocos,
             blocks: [
-              for (final (i, block) in prsBlocks(prs).indexed)
+              for (final (i, block) in blocks.indexed)
                 PainelBlock.fromJson(block, index: i),
             ],
           ),

@@ -2,6 +2,10 @@
 /// blocos, seções e itens.
 ///
 /// Veja `schema/utas-painel.schema.json` para a especificação formal.
+library;
+
+import 'cards.dart';
+
 enum PainelLevel {
   ok,
   warning,
@@ -62,12 +66,11 @@ Map<String, dynamic> _asObject(dynamic json, String where) {
 }
 
 /// Fonte que o app consulta sozinho, no lugar de blocos prontos.
-class PainelSource {
+sealed class PainelSource {
   static const typeGithubPrs = 'github-prs';
+  static const typeGithubCards = 'github-cards';
   static const defaultRefreshMinutes = 15;
   static const minRefreshMinutes = 5;
-
-  final String type;
 
   /// Intervalo pedido no JSON, se houver.
   final int? requestedMinutes;
@@ -75,15 +78,7 @@ class PainelSource {
   /// Intervalo em vigor: o pedido (mínimo de 5) ou 15 minutos.
   final int refreshMinutes;
 
-  /// Filtra as PRs por dono (organização ou usuário).
-  final String? owner;
-
-  const PainelSource({
-    this.type = typeGithubPrs,
-    this.requestedMinutes,
-    required this.refreshMinutes,
-    this.owner,
-  });
+  const PainelSource({this.requestedMinutes, required this.refreshMinutes});
 
   /// O JSON pediu menos que o mínimo e o app usou o mínimo.
   bool get ajustadoAoMinimo =>
@@ -92,7 +87,7 @@ class PainelSource {
   factory PainelSource.fromJson(dynamic json) {
     final map = _asObject(json, 'source');
     final type = map['type'];
-    if (type != typeGithubPrs) {
+    if (type != typeGithubPrs && type != typeGithubCards) {
       throw FormatException('source.type desconhecido: $type');
     }
     final raw = map['refreshMinutes'];
@@ -105,14 +100,124 @@ class PainelSource {
       }
       requested = raw;
     }
-    return PainelSource(
-      type: type as String,
+    final refresh = requested == null
+        ? defaultRefreshMinutes
+        : (requested < minRefreshMinutes ? minRefreshMinutes : requested);
+    if (type == typeGithubPrs) {
+      return GithubPrsSource(
+        requestedMinutes: requested,
+        refreshMinutes: refresh,
+        owner: _optString(map, 'owner', 'source'),
+      );
+    }
+    return GithubCardsSource._fromMap(map, requested, refresh);
+  }
+}
+
+/// PRs abertas do usuário.
+class GithubPrsSource extends PainelSource {
+  /// Filtra as PRs por dono (organização ou usuário).
+  final String? owner;
+
+  const GithubPrsSource({
+    super.requestedMinutes,
+    required super.refreshMinutes,
+    this.owner,
+  });
+}
+
+/// Cards de um board do GitHub Projects e as regras que os conferem.
+class GithubCardsSource extends PainelSource {
+  /// Dono (organização ou usuário) do board e dos repositórios.
+  final String owner;
+
+  /// Número do board.
+  final int board;
+
+  /// Colunas acompanhadas.
+  final List<String> watch;
+
+  final Map<CardSituation, CardRule> rules;
+
+  const GithubCardsSource({
+    super.requestedMinutes,
+    required super.refreshMinutes,
+    required this.owner,
+    required this.board,
+    required this.watch,
+    required this.rules,
+  });
+
+  factory GithubCardsSource._fromMap(
+    Map<String, dynamic> map,
+    int? requested,
+    int refresh,
+  ) {
+    final owner = _reqString(map, 'owner', 'source');
+    if (owner == '@me') {
+      throw const FormatException(
+        'source.owner não aceita "@me": escreva o seu login do GitHub.',
+      );
+    }
+    final board = map['board'];
+    if (board is! int || board < 1) {
+      throw const FormatException(
+        'source.board é obrigatório (número do board, inteiro a partir de 1).',
+      );
+    }
+    final watch = map['watch'];
+    if (watch is! List ||
+        watch.isEmpty ||
+        watch.any((c) => c is! String || c.trim().isEmpty)) {
+      throw const FormatException(
+        'source.watch é obrigatório (lista não vazia de nomes de colunas).',
+      );
+    }
+    final rules = _asObject(map['rules'], 'source.rules');
+    return GithubCardsSource(
       requestedMinutes: requested,
-      refreshMinutes: requested == null
-          ? defaultRefreshMinutes
-          : (requested < minRefreshMinutes ? minRefreshMinutes : requested),
-      owner: _optString(map, 'owner', 'source'),
+      refreshMinutes: refresh,
+      owner: owner,
+      board: board,
+      watch: watch.cast<String>(),
+      rules: {
+        for (final entry in rules.entries)
+          _situation(entry.key): _rule(entry.value, 'source.rules.${entry.key}'),
+      },
     );
+  }
+
+  static CardSituation _situation(String name) {
+    for (final s in CardSituation.values) {
+      if (s.name == name) return s;
+    }
+    throw FormatException(
+      'source.rules.$name: situação desconhecida. Use '
+      '${CardSituation.values.map((s) => s.name).join(', ')}.',
+    );
+  }
+
+  static CardRule _rule(dynamic json, String where) {
+    final map = _asObject(json, where);
+    for (final field in map.keys) {
+      if (field != 'column' && field != 'level') {
+        throw FormatException(
+          '$where.$field: campo desconhecido. Use "column" e/ou "level".',
+        );
+      }
+    }
+    final column = map['column'] == null
+        ? null
+        : _reqString(map, 'column', where);
+    final level = switch (map['level']) {
+      null || 'error' => CardResult.error,
+      'warning' => CardResult.warning,
+      _ => throw FormatException('$where.level deve ser "error" ou "warning".'),
+    };
+    if (column == null && map['level'] == null) {
+      throw FormatException('$where está vazia: informe "column" e/ou "level".');
+    }
+    return CardRule(column: column, level: level);
   }
 }
 

@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 import 'package:utas/core/gh.dart';
 import 'package:utas/core/utas_scan.dart';
+import 'package:utas/services/presentation_loader.dart';
 
 import 'fake_gh.dart';
 
@@ -72,7 +73,98 @@ void main() {
     expect(out.toString().trim(), p.join(dir.path, 'paineis'));
   });
 
+  Map<String, dynamic> fonteCards() => {
+    'type': 'github-cards',
+    'owner': 'minha-org',
+    'board': 1,
+    'watch': ['Em andamento'],
+    'rules': {
+      'ready': {'column': 'Em revisão'},
+    },
+  };
+
+  FakeGh board() => FakeGh(
+    itens: [fakeItem(1), fakeItem(2)],
+    issues: {
+      'minha-org/api#1': fakeIssue(linked: [fakeIssuePr(5)]),
+    },
+  );
+
+  test('cards imprime uma entrada por card', () async {
+    expect(await run(['cards', painel(fonteCards())], gh: board()), 0);
+    final list = jsonDecode(out.toString()) as List;
+    expect(list, hasLength(2));
+    expect(list.first, {
+      'id': '#1',
+      'title': 'Card 1',
+      'url': 'https://github.com/minha-org/api/issues/1',
+      'column': 'Em andamento',
+      'expected': 'Em revisão',
+      'situation': 'ready',
+      'result': 'error',
+      'reason':
+          'PRs abertas prontas para revisão; o card devia estar em Em revisão',
+      'prs': [
+        {
+          'repo': 'api',
+          'number': 5,
+          'title': 'PR 5',
+          'url': 'https://github.com/minha-org/api/pull/5',
+          'branch': 'feat/x',
+          'state': 'ready',
+        },
+      ],
+    });
+    expect(list.last['situation'], 'noPr');
+    expect(list.last['expected'], isNull);
+  });
+
+  test('cards e o painel dão o mesmo resultado', () async {
+    final path = painel(fonteCards());
+    expect(await run(['cards', path], gh: board()), 0);
+    final terminal = jsonDecode(out.toString()) as List;
+    final loaded =
+        await DocumentLoader.load(path, gh: board()) as LoadedPainel;
+    final tela = {
+      for (final block in loaded.painel.blocks)
+        for (final section in block.sections)
+          for (final item in section.items)
+            item.url: (item.level.name, item.note),
+    };
+    expect(tela, {
+      for (final c in terminal) c['url']: (c['result'], c['reason']),
+    });
+  });
+
+  test('cards recusa um painel sem fonte de cards', () async {
+    final gh = FakeGh();
+    expect(await run(['cards', painel({'type': 'github-prs'})], gh: gh), 1);
+    expect(err.toString(), contains('fonte de cards'));
+    expect(out.toString(), isEmpty);
+    expect(gh.chamadas, isEmpty);
+  });
+
+  test('cards com falha do gh ou coluna inexistente sai com 1', () async {
+    final path = painel(fonteCards());
+    final semLogin = FakeGh(falhaGeral: const GhNaoAutenticado());
+    expect(await run(['cards', path], gh: semLogin), 1);
+    expect(err.toString(), contains('gh auth login'));
+    expect(await run(['cards', path], gh: FakeGh(colunas: ['Outra'])), 1);
+    expect(err.toString(), contains('Coluna inexistente'));
+    expect(out.toString(), isEmpty);
+  });
+
+  test('notify recusa a fonte de cards antes de chamar o gh', () async {
+    final gh = FakeGh();
+    expect(await run(['notify', painel(fonteCards())], gh: gh), 1);
+    expect(avisos.single.$1, contains('só aceita painel de PRs'));
+    expect(avisos.single.$1.length, lessThan(110));
+    expect(gh.chamadas, isEmpty);
+  });
+
   test('uso inválido sai com 64', () async {
+    expect(await run(['cards']), 64);
+    expect(await run(['cards', 'a', 'b']), 64);
     expect(await run([]), 64);
     expect(await run(['xyz']), 64);
     expect(await run(['notify']), 64);
