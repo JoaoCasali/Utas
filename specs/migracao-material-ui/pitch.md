@@ -77,14 +77,13 @@ R: Sim, dentro do bloco de código. Entre parágrafos, a cópia continua como ho
 
 ## 🔧 Detalhes Técnicos
 
-**Pré-requisito:** a branch `chore/flutter-3.50.4` precisa estar na `main` antes. O `material_ui` 1.14.0 exige Flutter 3.47 ou mais novo.
+**Pré-requisito:** Flutter 3.50.4, já na `main`. O `material_ui` 1.14.0 exige Flutter 3.47 ou mais novo.
 
 **Dependências**
 
-- Entram `material_ui: ^1.14.0` e `gpt_markdown: ^1.4.2`. Sai o `markdown_widget`.
-- `dart fix --apply --code=migrate_design_widgets` troca os 8 imports e inclui o `material_ui` no `pubspec.yaml` como `any`: fixe a versão e rode `flutter pub get`.
-- Remova os 8 `// ignore: deprecated_member_use` postos na atualização do Flutter.
-- Não use `MaterialUiCompatibilityBridge`: sem o `markdown_widget`, nada mais precisa dela.
+- Entraram `material_ui: ^1.14.0` e `gpt_markdown: ^1.4.2`. Saiu o `markdown_widget`.
+- Os 8 arquivos que usavam o Material antigo importam `package:material_ui/material_ui.dart`, sem `// ignore: deprecated_member_use`.
+- A `MaterialUiCompatibilityBridge` não é usada: sem o `markdown_widget`, nada precisa dela.
 
 **Validado em cópia descartável (Flutter 3.50.4, 23/12/2026)**
 
@@ -94,19 +93,20 @@ R: Sim, dentro do bloco de código. Entre parágrafos, a cópia continua como ho
 
 **Componente novo**
 
-Um widget próprio em `lib/ui/`, usado por `_ExplanationPanel` no lugar do `MarkdownBlock`, para ser testado sozinho. Dentro dele: `SelectionArea` > `GptMarkdownTheme` > `GptMarkdown`.
+`ExplicacaoMarkdown`, em `lib/ui/explicacao_markdown.dart`, usado por `_ExplanationPanel` no lugar do `MarkdownBlock` e testado sozinho. Dentro dele: `SelectionArea` > `GptMarkdownTheme` > `GptMarkdown`.
 
 - **Texto:** `fontSize: 15`, `height: 1.6`, `html: false`. `useDollarSignsForLatex` fica no padrão (`false`).
-- **Links:** passe `onLinkTap`, com `launchUrl` em `LaunchMode.externalApplication`. O `markdown_widget` abria o link sozinho; o `gpt_markdown` não abre. Receba a função por parâmetro, como o `onOpenLink` do `PainelView`, para testar.
-- **Citações:** `inlineSourceTagBuilder` devolve `[${d.id}]` com `d.style`.
+- **Links:** `onLinkTap` chama o parâmetro `onOpenLink`, cujo padrão é `launchUrl` em `LaunchMode.externalApplication`. O `gpt_markdown` não abre links sozinho.
+- **Citações:** `inlineSourceTagBuilder` devolve `[${d.id}]` com `d.style`. Se o texto define o endereço (`[1]: https://...`), o número é um link, sem colchetes.
 - **Fórmulas:** `inlineLatexBuilder` recebe `\(...\)` e devolve `(${d.source})`; `blockLatexBuilder` recebe `\[...\]`, mesmo no meio da linha, e devolve `[${d.source}]`. O `source` vem sem os delimitadores.
 - **Títulos:** os tamanhos vão em `GptMarkdownThemeData` (`h1` a `h6`: 32, 24, 20, 16, 16, 16; altura de linha 40, 30, 25, 20, 20, 20), em negrito e branco. A linha vem de um `headingBuilder` com `Divider` nos níveis 1 a 3 (espaço acima: 4.8, 3.6, 2.4), porque o `showDivider` do pacote só vale para o nível 1.
-- **Listas:** `unOrderedListBuilder` com marcador próprio de 6 px numa coluna de 32 px: cheio no 1º nível, vazado no 2º, quadrado do 3º em diante. O builder não recebe o nível; conte os itens acima dele na árvore.
-- **Blocos de código:** `codeBuilder` próprio, que reaproveita `CodeHighlighter.highlightLines` com `a11YDarkTheme` (do `re_highlight`, sem o `root`), as mesmas cores de hoje. O `filePath` pode ser `x.<linguagem>`; sem linguagem, use `dart`, como hoje. Fundo `0xff555555`, raio 8, padding 16, Consolas com fallback Menlo e SF Mono, para o macOS. Use um único `Text.rich` com `\n` entre as linhas: com um widget por linha, a cópia perde as quebras.
+- **Listas:** `unOrderedListBuilder` com marcador próprio de 6 px numa coluna de 32 px: cheio no 1º nível, vazado no 2º, quadrado do 3º em diante. O builder não recebe o nível; ele é contado pelos itens acima na árvore. As numeradas têm `orderedListBuilder` próprio, com a mesma coluna, porque o do pacote usa fonte muito fina.
+- **Linha horizontal (`---`):** branca, de 2 px.
+- **Blocos de código:** `codeBuilder` próprio, que reaproveita `CodeHighlighter.highlightLines` com `a11YDarkTheme` (do `re_highlight`, sem o `root`), as mesmas cores de hoje. O `filePath` é `x.<linguagem>`; sem linguagem, `dart`. Fundo `0xff555555`, raio 8, padding 16, Consolas com fallback Menlo e SF Mono, para o macOS. O código é um único `Text.rich` com `\n` entre as linhas: com um widget por linha, a cópia perderia as quebras.
 - **Estilos em `GptMarkdownStyleSheet`:**
   - `inlineCode`: Consolas com os mesmos fallbacks, `fontSizeFactor: 0.9`, `AppColors.accent` sobre `AppColors.surface`, `borderWidth: 0`.
   - `link`: `AppColors.accent`, sublinhado.
-  - `table`: borda `AppColors.border`, cabeçalho em `AppColors.surface` com peso 600.
+  - `table`: borda `AppColors.border`, cabeçalho em `AppColors.surface` com peso 600 e alinhado pela coluna (antes era sempre centralizado; o pacote não permite alinhar só o cabeçalho). `TableOverflow.wrap`: tabela larga quebra o texto nas células, como antes.
   - `blockQuote`: barra de 4 px e texto em `0xffd0d7de`.
 
 **A verificar**
@@ -119,7 +119,9 @@ Um widget próprio em `lib/ui/`, usado por `_ExplanationPanel` no lugar do `Mark
 | ------- | -------- |
 | `pubspec.yaml` | Dependências que entram e saem |
 | `lib/main.dart` | `MaterialApp` e tema do app |
-| `lib/ui/home_page.dart` | `_ExplanationPanel` e `_markdownConfig`: único uso do `markdown_widget` |
+| `lib/ui/home_page.dart` | `_ExplanationPanel` usa o `ExplicacaoMarkdown` |
+| `lib/ui/explicacao_markdown.dart` | `ExplicacaoMarkdown`: as explicações em Markdown |
+| `test/explicacao_markdown_test.dart` | Testes do `ExplicacaoMarkdown` |
 | `lib/services/code_highlighter.dart` | Realce de sintaxe reaproveitado nos blocos de código |
 | `lib/ui/app_colors.dart` | Cores usadas nos estilos; importa o Material |
 | `lib/ui/code_view.dart` | Importa o Material e usa `SelectionArea` |

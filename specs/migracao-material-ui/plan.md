@@ -64,3 +64,36 @@ Em `test/widget_test.dart`: abrir uma apresentação com título, lista, tabela 
 - `flutter build windows --release`, e o app gerado abre.
 - Manual, com a skill `levantar-ambiente`: `examples/demo.json`, `examples/painel.json` e um JSON temporário com todos os elementos do pitch. Comparar com a versão atual: cores, títulos, listas, tabelas, citações, abas, atalhos e recarregar.
 - **Não verificável aqui:** o build do macOS só roda no CI, ao criar uma tag.
+
+## Andamento
+
+Branch: `feat/migracao-material-ui`
+Modo: autônomo
+Ciclo: 1
+
+- [x] Branch
+- [x] Contextualização
+- [x] Pre-flight
+- [x] Regras do produto (sem lacunas)
+- [x] Planejamento
+- [x] Execução
+- [x] Review
+- [x] Documentação
+- [x] Commit e push
+
+### Subtarefas
+
+- [x] 1. Incluir `material_ui: ^1.14.0` e `gpt_markdown: ^1.4.2` (o `markdown_widget` só sai na 5) | plano: tarefa 1 | atende: base das demais | arquivos: `pubspec.yaml`, `pubspec.lock`
+- [x] 2. Criar o `ExplicacaoMarkdown` com texto, títulos, negrito, itálico, código no texto, links, listas, citações e tabelas, com testes (link, marcador por nível, negrito só no cabeçalho, títulos) | plano: tarefas 2 e 4 | atende: Explicações (títulos; estilos do texto; subitens; tabelas; clicar num link) | arquivos: `lib/ui/explicacao_markdown.dart`, `test/explicacao_markdown_test.dart`
+- [x] 3. Blocos de código no `ExplicacaoMarkdown`, com testes (fonte, sem linguagem nem botão, selecionar e copiar com quebras, menu do botão direito) | plano: tarefas 2 e 4 | atende: Explicações (blocos de código; seleção e menu; cópia com quebras de linha) | arquivos: `lib/ui/explicacao_markdown.dart`, `test/explicacao_markdown_test.dart`
+- [x] 4. Citações de IA e fórmulas como texto literal, com testes de todos os casos do pitch | plano: tarefas 2 e 4 | atende: Texto sem mudança de sentido (os quatro itens) | arquivos: `lib/ui/explicacao_markdown.dart`, `test/explicacao_markdown_test.dart`
+- [x] 5. Migrar os 8 arquivos para o `material_ui` sem os `// ignore: deprecated_member_use`, usar o `ExplicacaoMarkdown` no `_ExplanationPanel`, tirar `_markdownConfig` e `markdown_widget`, e testar a apresentação com título, lista, tabela e código | plano: tarefas 1, 3 e 4 | atende: App (telas abrem como hoje; abas, atalhos e recarregar) | arquivos: `pubspec.yaml`, `pubspec.lock`, `lib/main.dart`, `lib/ui/app_colors.dart`, `lib/ui/code_view.dart`, `lib/ui/home_page.dart`, `lib/ui/painel_view.dart`, `test/painel_fonte_test.dart`, `test/painel_view_test.dart`, `test/widget_test.dart`
+- [x] 6. Verificar: `flutter analyze` e `flutter test` limpos, buscas da seção Verificação sem resultado, `flutter build windows --release` gerado e o app abrindo (sem fechar um Utas que já esteja aberto) | plano: Verificação | atende: App (verificação sem avisos; app para Windows gerado e abre) | arquivos: nenhum
+
+### Observações
+
+- Contextualização: sem lacunas; os 8 arquivos com o Material antigo e o uso único do `markdown_widget` conferem com o plano.
+- Pre-flight: App (Flutter) ok (analyze sem avisos, 98 testes passando); skills não rodadas (o plano não as altera).
+- Review C1.1: `lib/ui/explicacao_markdown.dart` — o cabeçalho das tabelas perdeu a centralização de hoje e segue o alinhamento da coluna (apontado pela execução; o revisor não achou outros bugs).
+- Review C1.1 (reavaliado): a correção do cabeçalho exigiu um leitor de tabelas próprio, fora do plano; desfeita, com o cabeçalho pelo alinhamento da coluna.
+- Review C1.2: sem problemas.

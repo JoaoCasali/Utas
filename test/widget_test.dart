@@ -1,11 +1,11 @@
 import 'dart:convert';
 import 'dart:io';
 
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
-import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:utas/main.dart';
+import 'package:utas/ui/explicacao_markdown.dart';
 
 Map<String, dynamic> _painel(String title, String itemTitle) => {
   'kind': 'painel',
@@ -81,6 +81,34 @@ void main() {
       expect(find.text('Item do painel'), findsNothing);
       expect(find.text('Próxima'), findsOneWidget);
     });
+    testWidgets('explicação com título, lista, tabela e código abre', (
+      tester,
+    ) async {
+      final apresentacao = write('explicacao.json', {
+        'title': 'Explicação completa',
+        'root': '.',
+        'steps': [
+          {
+            'text':
+                '# Título\n\n- item\n  - subitem\n\n'
+                '| Cabeça |\n| --- |\n| corpo |\n\n'
+                '```dart\nfinal x = 1;\n```',
+            'file': 'fonte.dart',
+            'startLine': 1,
+            'endLine': 1,
+          },
+        ],
+      });
+      File('${dir.path}${Platform.pathSeparator}fonte.dart')
+          .writeAsStringSync('// fonte\n');
+      await tester.pumpWidget(UtasApp(initialPaths: [apresentacao.path]));
+      await settle(tester);
+
+      expect(tester.takeException(), isNull);
+      expect(find.byType(ExplicacaoMarkdown), findsOneWidget);
+      expect(find.textContaining('final x = 1;'), findsOneWidget);
+    });
+
     testWidgets('F5 relê o painel alterado', (tester) async {
       final painel = write('painel.json', _painel('Meu painel', 'Antes'));
       await tester.pumpWidget(UtasApp(initialPaths: [painel.path]));
