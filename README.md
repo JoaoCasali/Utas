@@ -330,7 +330,7 @@ Os instaladores são gerados pelo GitHub Actions (`.github/workflows/release.yml
 3. Acompanhe o workflow na aba Actions. Ele confere que a tag bate com o `pubspec.yaml`
    (senão falha sem criar Release), roda `flutter analyze` e `flutter test`, gera o
    instalador do Windows (Inno Setup) e o DMG do macOS (com o `utas-scan` de cada sistema; no
-macOS, universal, com a parte Intel compilada num runner Intel) e cria um **rascunho** de Release.
+   macOS, um binário para Apple e um para Intel, escolhidos por `macos/utas-scan.sh`) e cria um **rascunho** de Release.
 4. Na página de Releases, confira os dois arquivos (`Utas-Setup-1.1.0.exe` e
    `Utas-1.1.0.dmg`), escreva as notas e publique.
 
