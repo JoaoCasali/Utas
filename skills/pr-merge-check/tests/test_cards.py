@@ -164,6 +164,17 @@ def test_write_com_cards_desligados_nao_cria_e_apaga_o_existente(monkeypatch, tm
     assert not path.exists()
 
 
+def test_personalizado_nunca_toca_no_painel_automatico(configured, monkeypatch, tmp_path):
+    monkeypatch.setattr(board, "scan_cards", lambda: [card(3, "ok", expected="Revisão")])
+    auto = tmp_path / "cards-auto.json"
+    auto.write_text('{"kind": "painel"}', encoding="utf-8")
+    board.write_painel(str(tmp_path / "cards.json"), NOW)
+    monkeypatch.setattr(board, "CARDS_ENABLED", False)
+    board.write_painel(str(tmp_path / "cards.json"), NOW)
+    assert not (tmp_path / "cards.json").exists()
+    assert auto.read_text(encoding="utf-8") == '{"kind": "painel"}'
+
+
 def test_main_write_sai_com_zero_mesmo_desligado(monkeypatch, tmp_path, capsys):
     monkeypatch.setattr(board, "CARDS_ENABLED", False)
     assert board.main(["--write", str(tmp_path / "cards.json")]) == 0

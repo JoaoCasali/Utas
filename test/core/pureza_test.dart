@@ -3,7 +3,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  test('lib/core/ não importa Flutter', () {
+  test('lib/core/ e lib/models/ não importam Flutter', () {
     final arquivos = Directory('lib/core')
         .listSync(recursive: true)
         .whereType<File>()

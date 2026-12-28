@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 import 'package:utas/core/gh.dart';
+import 'package:utas/models/cards.dart';
 import 'package:utas/models/painel.dart';
 import 'package:utas/services/presentation_loader.dart';
 
@@ -246,7 +247,7 @@ void main() {
       });
       expect(p.source!.refreshMinutes, 30);
       expect(p.source!.ajustadoAoMinimo, isFalse);
-      expect(p.source!.owner, 'org');
+      expect((p.source! as GithubPrsSource).owner, 'org');
     });
 
     test('abaixo do mínimo vira 5 e marca o ajuste', () {
@@ -302,6 +303,99 @@ void main() {
         }),
         throwsFormatException,
       );
+    });
+  });
+
+  group('Fonte de cards (parse)', () {
+    Map<String, dynamic> fonte([Map<String, dynamic> extra = const {}]) => {
+      'type': 'github-cards',
+      'owner': 'minha-org',
+      'board': 1,
+      'watch': ['Em andamento'],
+      'rules': {
+        'noPr': {'column': 'Em andamento'},
+        'closed': {'level': 'warning'},
+      },
+      ...extra,
+    };
+
+    GithubCardsSource parse(Map<String, dynamic> source) =>
+        Painel.fromJson({'kind': 'painel', 'source': source}).source!
+            as GithubCardsSource;
+
+    Matcher erro(String trecho) => throwsA(
+      isA<FormatException>().having(
+        (e) => e.message,
+        'message',
+        contains(trecho),
+      ),
+    );
+
+    test('fonte válida, com o intervalo padrão', () {
+      final s = parse(fonte());
+      expect(s.owner, 'minha-org');
+      expect(s.board, 1);
+      expect(s.watch, ['Em andamento']);
+      expect(s.refreshMinutes, 15);
+      expect(s.rules[CardSituation.noPr]!.column, 'Em andamento');
+      expect(s.rules[CardSituation.noPr]!.level, CardResult.error);
+      expect(s.rules[CardSituation.closed]!.column, isNull);
+      expect(s.rules[CardSituation.closed]!.level, CardResult.warning);
+    });
+
+    test('rules pode omitir tudo; intervalo abaixo do mínimo vira 5', () {
+      final s = parse(fonte({'rules': <String, dynamic>{}, 'refreshMinutes': 1}));
+      expect(s.rules, isEmpty);
+      expect(s.refreshMinutes, 5);
+      expect(s.ajustadoAoMinimo, isTrue);
+    });
+
+    test('cada erro de validação cita o campo', () {
+      final casos = <Map<String, dynamic>, String>{
+        {'owner': null}: 'source.owner',
+        {'owner': '@me'}: 'login',
+        {'board': null}: 'source.board',
+        {'board': 0}: 'source.board',
+        {'board': '1'}: 'source.board',
+        {'watch': null}: 'source.watch',
+        {'watch': <String>[]}: 'source.watch',
+        {
+          'watch': [1],
+        }: 'source.watch',
+        {'rules': null}: 'source.rules',
+        {
+          'rules': {'aberta': <String, dynamic>{}},
+        }: 'source.rules.aberta',
+        {
+          'rules': {'draft': <String, dynamic>{}},
+        }: 'source.rules.draft',
+        {
+          'rules': {
+            'draft': {'level': 'ok'},
+          },
+        }: 'source.rules.draft.level',
+        {
+          'rules': {
+            'draft': {'colum': 'X', 'level': 'error'},
+          },
+        }: 'source.rules.draft.colum',
+        {
+          'rules': {
+            'draft': {'column': ''},
+          },
+        }: 'source.rules.draft.column',
+      };
+      for (final MapEntry(:key, :value) in casos.entries) {
+        expect(() => parse(fonte(key)), erro(value), reason: '$key');
+      }
+    });
+
+    test('os exemplos são lidos', () {
+      Painel le(String path) => Painel.fromJson(
+        jsonDecode(File(path).readAsStringSync()) as Map<String, dynamic>,
+      );
+      expect(le('examples/prs.json').source, isA<GithubPrsSource>());
+      expect(le('examples/cards.json').source, isA<GithubCardsSource>());
     });
   });
 

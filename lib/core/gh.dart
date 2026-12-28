@@ -22,6 +22,38 @@ class GhNaoAutenticado implements Exception {
   String toString() => 'GitHub CLI sem login. Rode `gh auth login`.';
 }
 
+class GhSemPermissao implements Exception {
+  /// Escopos que faltam ao login, separados por vírgula.
+  final String escopos;
+
+  const GhSemPermissao(this.escopos);
+
+  @override
+  String toString() =>
+      'O login do GitHub CLI não tem permissão para ler o board. '
+      'Rode `gh auth refresh -s $escopos`.';
+}
+
+class GhDesatualizado implements Exception {
+  const GhDesatualizado();
+
+  @override
+  String toString() =>
+      'O GitHub CLI é antigo demais para filtrar os cards. Atualize para a '
+      '2.87.0 ou mais nova (https://cli.github.com).';
+}
+
+/// O `gh` não conseguiu descobrir o dono do board. Ele responde assim a
+/// quase qualquer falha da busca, até de rede.
+class GhDonoNaoLido implements Exception {
+  final String stderr;
+
+  const GhDonoNaoLido(this.stderr);
+
+  @override
+  String toString() => '$stderr\nConfira o dono do board e a conexão.';
+}
+
 class GhFalhou implements Exception {
   final String stderr;
 
@@ -34,6 +66,15 @@ class GhFalhou implements Exception {
 /// Decide qual exceção um `gh` com código diferente de zero representa.
 Exception classificarFalhaGh(String stderr) {
   final text = stderr.toLowerCase();
+  // Antes do login: a mensagem de escopo também fala em "authentication".
+  if (text.contains('missing required scopes')) {
+    final escopos = RegExp(
+      r'missing required scopes \[([a-z0-9_: ,]+)\]',
+    ).firstMatch(text)?.group(1)?.replaceAll(' ', '');
+    return GhSemPermissao(escopos ?? 'read:project');
+  }
+  if (text.contains('unknown flag: --query')) return const GhDesatualizado();
+  if (text.contains('unknown owner type')) return GhDonoNaoLido(stderr.trim());
   if (text.contains('auth login') ||
       text.contains('not logged') ||
       text.contains('authentication')) {

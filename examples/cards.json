@@ -1,0 +1,19 @@
+{
+  "kind": "painel",
+  "title": "Meus cards",
+  "source": {
+    "type": "github-cards",
+    "owner": "minha-org",
+    "board": 1,
+    "refreshMinutes": 15,
+    "watch": ["Em andamento", "Em revisão"],
+    "rules": {
+      "noPr": { "column": "Em andamento" },
+      "draft": { "column": "Em andamento" },
+      "ready": { "column": "Em revisão" },
+      "mixed": { "level": "error" },
+      "merged": { "column": "Entregue", "level": "warning" },
+      "closed": { "level": "warning" }
+    }
+  }
+}

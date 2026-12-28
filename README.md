@@ -143,7 +143,8 @@ Relatório genérico, sem relação com código: blocos lado a lado (empilham qu
 ### Painel com fonte: PRs que se atualizam
 
 Em vez de `blocks`, o painel pode trazer uma `source`, e o Utas busca os dados sozinho.
-Hoje existe uma fonte, `github-prs`: as suas PRs abertas, num kanban de duas colunas: com
+Há duas fontes: `github-prs`, desta seção, e `github-cards`, da
+[seguinte](#painel-com-fonte-cards-de-um-board). A `github-prs` mostra as suas PRs abertas num kanban de duas colunas: com
 impeditivo (com etiquetas do que resolver; um rascunho entra aqui, em amarelo) e sem impeditivo, esta
 separada em prontas para merge e aguardando review.
 Se alguma PR não puder ser lida, aparece a coluna "Não consegui ler". Exemplo: [`examples/prs.json`](examples/prs.json).
@@ -169,6 +170,69 @@ Se alguma PR não puder ser lida, aparece a coluna "Não consegui ler". Exemplo:
   autenticado (`gh auth login`). Sem ele, o painel explica o que fazer. O JSON não guarda
   credenciais.
 
+### Painel com fonte: cards de um board
+
+Com a fonte `github-cards`, o Utas lê um board do GitHub Projects, acha as PRs de cada card e
+confere se o card está na coluna que as suas regras pedem. Exemplo:
+[`examples/cards.json`](examples/cards.json).
+
+```json
+{
+  "kind": "painel",
+  "title": "Meus cards",
+  "source": {
+    "type": "github-cards",
+    "owner": "minha-org",
+    "board": 1,
+    "refreshMinutes": 15,
+    "watch": ["Em andamento", "Em revisão"],
+    "rules": {
+      "noPr": { "column": "Em andamento" },
+      "draft": { "column": "Em andamento" },
+      "ready": { "column": "Em revisão" },
+      "mixed": { "level": "error" },
+      "merged": { "column": "Entregue", "level": "warning" },
+      "closed": { "level": "warning" }
+    }
+  }
+}
+```
+
+- `owner` (obrigatório): organização ou usuário dono do board (o login; `@me` não vale).
+- `board` (obrigatório): o número do board (o `N` de `github.com/orgs/<org>/projects/N`).
+- `watch` (obrigatório): as colunas acompanhadas, com os nomes do campo `Status` do board.
+  Entram só os cards que são issues, estão nessas colunas e estão atribuídos a você.
+- `rules` (obrigatório): a regra de cada situação; pode omitir situações.
+- `refreshMinutes` (opcional): como no painel de PRs, assim como o recarregar e o aviso de falha.
+
+| Situação | Quando |
+| --- | --- |
+| `noPr` | nenhuma PR encontrada |
+| `draft` | todas as PRs abertas são rascunho |
+| `ready` | todas as PRs abertas estão prontas para revisão |
+| `mixed` | há PR aberta em rascunho e outra pronta |
+| `merged` | nenhuma PR aberta e pelo menos uma mergeada |
+| `closed` | só há PRs fechadas sem merge |
+
+Cada regra tem `column` (onde o card deve estar), `level` (`error`, o padrão, ou `warning`)
+ou os dois. O kanban tem três colunas:
+
+- **Coluna certa:** o card está na coluna da regra.
+- **Coluna errada:** está fora dela, com gravidade de erro.
+- **Para conferir:** está fora dela, com gravidade de aviso; a situação não tem regra; ou não
+  deu para ler as PRs do card.
+
+Uma regra só com `level` diz que a situação é um problema em qualquer coluna. Se o JSON
+citar uma coluna que o board não tem, o painel não mostra cards: aponta o nome errado e lista
+as colunas do board.
+
+As PRs de um card são as vinculadas à issue dele e as que a citam (na descrição ou num
+comentário), destas só as de quem é responsável pelo card. Contam as dos repositórios do dono
+do board, então ponha o link da issue na descrição de cada PR.
+
+A fonte usa o GitHub CLI na versão **2.87.0 ou mais nova**, e o login precisa do escopo
+`read:project`: `gh auth refresh -s read:project`.
+
 ### Pasta padrão dos JSONs
 
 O **Abrir JSON** (`Ctrl+O`) começa numa pasta própria, criada na primeira abertura:
@@ -184,12 +248,15 @@ Python (o instalador do Windows o põe no PATH; no macOS, crie o link como na in
 
 ```
 utas-scan prs [--owner X]        # imprime em JSON as PRs abertas e seus impeditivos
+utas-scan cards painel.json      # imprime em JSON os cards do painel, já conferidos
 utas-scan notify painel.json     # notificação do sistema com o resumo; o clique abre o painel
 utas-scan pasta                  # cria e imprime a pasta padrão dos JSONs
 ```
 
-`prs` sai com código 0 e o JSON em `stdout`, ou com 1 e a mensagem em `stderr`. `notify`
-lê o `owner` da `source` do painel e também notifica a falha. Sem comando ou com comando
+`prs` e `cards` saem com código 0 e o JSON em `stdout`, ou com 1 e a mensagem em `stderr`.
+`cards` usa a fonte `github-cards` do painel e traz, por card, `id`, `title`, `url`, `column`,
+`expected`, `situation`, `result` (`ok`, `warning` ou `error`), `reason` e `prs`. `notify`
+é só das PRs (recusa um painel de cards): lê o `owner` da `source` e também notifica a falha. Sem comando ou com comando
 inválido, o uso sai com código 64. Para o aviso diário, agende `utas-scan notify
 <pasta>/prs.json` no Agendador de Tarefas (Windows) ou no launchd (macOS). O clique na
 notificação usa o endereço `utas:` (Windows) ou o `terminal-notifier` com o Utas
@@ -222,12 +289,13 @@ configuração fica na sua cópia e não volta para este repositório.
 
 | Skill | O que faz | Configura no primeiro uso |
 | --- | --- | --- |
-| [`pr-merge-check`](skills/pr-merge-check/SKILL.md) | Panorama das suas PRs abertas (impeditivos, prontas, aguardando review) num painel do Utas que se atualiza sozinho, com notificação diária opcional | se quer conferir os cards de um board do GitHub Projects e, se quiser, org, número do board, colunas, repositórios e pasta das specs |
+| [`pr-merge-check`](skills/pr-merge-check/SKILL.md) | Panorama das suas PRs abertas (impeditivos, prontas, aguardando review) num painel do Utas que se atualiza sozinho, com notificação diária opcional | se quer conferir os cards de um board do GitHub Projects, em que modo (automático, personalizado ou os dois), board, colunas e regras; no personalizado, também repositórios e pasta das specs |
 
 A `pr-merge-check` cria na pasta padrão o `prs.json` (painel com fonte `github-prs`) e o
 abre no Utas; o Utas busca e atualiza as PRs sozinho, sem Python. Os cards de um board do
-GitHub Projects são opcionais: o `cards.py --write` grava um `cards.json` na mesma pasta,
-aberto numa segunda aba. O aviso diário é só `utas-scan notify`. Ela acha o executável pelo
+GitHub Projects são opcionais, cada modo com o seu arquivo e a sua aba: o automático é um
+`cards-auto.json` com a fonte `github-cards` (sem Python) e o personalizado é o `cards.json`
+que o `cards.py --write` grava. O aviso diário é só `utas-scan notify`. Ela acha o executável pelo
 comando `utas` no PATH.
 
 Os testes das skills ficam em `skills/<skill>/tests/` e rodam com

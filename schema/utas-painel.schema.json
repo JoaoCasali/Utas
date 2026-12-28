@@ -26,14 +26,55 @@
   },
   "$defs": {
     "source": {
-      "type": "object",
       "description": "Fonte que o app consulta sozinho no lugar dos blocos. Exclusiva com blocks.",
+      "oneOf": [
+        { "$ref": "#/$defs/githubPrsSource" },
+        { "$ref": "#/$defs/githubCardsSource" }
+      ]
+    },
+    "githubPrsSource": {
+      "type": "object",
       "required": ["type"],
       "additionalProperties": false,
       "properties": {
         "type": { "const": "github-prs", "description": "PRs abertas do usuário, buscadas pelo GitHub CLI (gh) instalado e autenticado." },
-        "refreshMinutes": { "type": "integer", "minimum": 1, "description": "Intervalo de atualização em minutos. Padrão: 15. O app aplica o mínimo de 5." },
+        "refreshMinutes": { "$ref": "#/$defs/refreshMinutes" },
         "owner": { "type": "string", "description": "Só as PRs deste dono (organização ou usuário)." }
+      }
+    },
+    "githubCardsSource": {
+      "type": "object",
+      "required": ["type", "owner", "board", "watch", "rules"],
+      "additionalProperties": false,
+      "properties": {
+        "type": { "const": "github-cards", "description": "Cards (issues) de um board do GitHub Projects atribuídos ao usuário, conferidos pelas regras. Exige o gh 2.87.0 ou mais novo, com o escopo read:project." },
+        "refreshMinutes": { "$ref": "#/$defs/refreshMinutes" },
+        "owner": { "type": "string", "pattern": "\\S", "not": { "const": "@me" }, "description": "Dono (organização ou usuário) do board e dos repositórios." },
+        "board": { "type": "integer", "minimum": 1, "description": "Número do board." },
+        "watch": { "type": "array", "minItems": 1, "items": { "type": "string", "pattern": "\\S" }, "description": "Colunas acompanhadas (nomes do campo Status)." },
+        "rules": {
+          "type": "object",
+          "description": "Coluna esperada e gravidade para cada situação das PRs do card. Uma situação sem regra vai para \"Para conferir\".",
+          "additionalProperties": false,
+          "properties": {
+            "noPr": { "$ref": "#/$defs/cardRule", "description": "Nenhuma PR encontrada." },
+            "draft": { "$ref": "#/$defs/cardRule", "description": "Todas as PRs abertas são rascunho." },
+            "ready": { "$ref": "#/$defs/cardRule", "description": "Todas as PRs abertas estão prontas para revisão." },
+            "mixed": { "$ref": "#/$defs/cardRule", "description": "Há PR aberta em rascunho e outra pronta." },
+            "merged": { "$ref": "#/$defs/cardRule", "description": "Nenhuma PR aberta e pelo menos uma mergeada." },
+            "closed": { "$ref": "#/$defs/cardRule", "description": "Só há PRs fechadas sem merge." }
+          }
+        }
+      }
+    },
+    "refreshMinutes": { "type": "integer", "minimum": 1, "description": "Intervalo de atualização em minutos. Padrão: 15. O app aplica o mínimo de 5." },
+    "cardRule": {
+      "type": "object",
+      "minProperties": 1,
+      "additionalProperties": false,
+      "properties": {
+        "column": { "type": "string", "pattern": "\\S", "description": "Coluna onde o card deve estar." },
+        "level": { "enum": ["error", "warning"], "description": "Gravidade. Padrão: error." }
       }
     },
     "level": { "enum": ["ok", "warning", "error", "neutral"] },
