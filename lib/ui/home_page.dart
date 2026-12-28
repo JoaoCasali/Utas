@@ -646,7 +646,6 @@ class _BottomBar extends StatelessWidget {
             _GhostButton(
               icon: Icons.chevron_left,
               label: 'Anterior',
-              shortcut: '←',
               onPressed: index > 0 ? onPrev : null,
             ),
             Expanded(
@@ -687,7 +686,6 @@ class _BottomBar extends StatelessWidget {
             _GhostButton(
               icon: Icons.chevron_right,
               label: 'Próxima',
-              shortcut: '→',
               iconAfter: true,
               accent: true,
               onPressed: index < total - 1 ? onNext : null,
