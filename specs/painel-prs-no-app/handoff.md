@@ -96,7 +96,7 @@ Para subir o app em debug, use a skill `levantar-ambiente` com o JSON a testar. 
 3. `utas-scan notify <pasta>/prs.json` mostra "N PR(s) com impeditivo de M abertas". Clicar na notificação abre o JSON no Utas. No Windows, isso depende do `utas:` registrado pelo instalador ou pelo `scripts/registrar-protocolo.ps1`.
 4. Com o `gh` deslogado, `utas-scan prs` sai com código 1 e uma mensagem clara, e o `notify` mostra uma notificação de falha.
 5. Com o Utas aberto, rodar o `utas-scan` não abre janela nem mexe na janela aberta.
-6. **macOS:** `lipo -archs Utas.app/Contents/MacOS/utas-scan` mostra `x86_64 arm64`. Só dá para conferir numa tag de teste do CI.
+6. **macOS:** `utas-scan pasta` roda em Apple e em Intel. O `utas-scan` do app é um script que chama `utas-scan-arm64` ou `utas-scan-x86_64` (o binário universal da v1.1.0 falhava com "is not an AOT snapshot"). Só dá para conferir numa tag de teste do CI.
 
 **Skill de exemplo** (rodar a partir de `skills/pr-merge-check/`, numa máquina sem Python, sem cards):
 

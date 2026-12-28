@@ -84,7 +84,8 @@ jobs:
           if-no-files-found: error
 
   # O utas-scan do Intel só compila num runner Intel; o do Apple vem do
-  # build-macos, e os dois viram um binário universal com lipo.
+  # build-macos. Os dois vão separados no app, e o macos/utas-scan.sh escolhe:
+  # juntar com lipo faz o executável perder o código Dart.
   scan-macos-intel:
     needs: verificar
     runs-on: macos-15-intel
@@ -99,6 +100,9 @@ jobs:
 
       - run: flutter pub get
       - run: dart compile exe bin/utas_scan.dart -o utas-scan-x86_64
+
+      - name: Conferir que o utas-scan roda (Intel)
+        run: ./utas-scan-x86_64 pasta
 
       - uses: actions/upload-artifact@v4
         with:
@@ -130,22 +134,28 @@ jobs:
           case " $archs " in *" x86_64 "*) ;; *) echo "::error::Faltou x86_64 no build do macOS ($archs)"; exit 1;; esac
           case " $archs " in *" arm64 "*) ;; *) echo "::error::Faltou arm64 no build do macOS ($archs)"; exit 1;; esac
 
-      - name: Compilar o utas-scan universal (Apple e Intel)
-        run: |
-          dart compile exe bin/utas_scan.dart -o utas-scan-arm64
+      - name: Compilar o utas-scan (Apple)
+        run: dart compile exe bin/utas_scan.dart -o utas-scan-arm64
+
       - uses: actions/download-artifact@v4
         with:
           name: utas-scan-x86_64
           path: scan-intel
-      - name: Juntar o utas-scan e pôr dentro do app
+
+      - name: Pôr o utas-scan dentro do app
         run: |
-          lipo -create utas-scan-arm64 scan-intel/utas-scan-x86_64 -output utas-scan
-          chmod +x utas-scan
-          cp utas-scan build/macos/Build/Products/Release/Utas.app/Contents/MacOS/utas-scan
-          archs=$(lipo -archs build/macos/Build/Products/Release/Utas.app/Contents/MacOS/utas-scan)
-          echo "Arquiteturas do utas-scan: $archs"
-          case " $archs " in *" x86_64 "*) ;; *) echo "::error::Faltou x86_64 no utas-scan ($archs)"; exit 1;; esac
-          case " $archs " in *" arm64 "*) ;; *) echo "::error::Faltou arm64 no utas-scan ($archs)"; exit 1;; esac
+          destino=build/macos/Build/Products/Release/Utas.app/Contents/MacOS
+          cp macos/utas-scan.sh "$destino/utas-scan"
+          cp utas-scan-arm64 "$destino/utas-scan-arm64"
+          cp scan-intel/utas-scan-x86_64 "$destino/utas-scan-x86_64"
+          chmod +x "$destino/utas-scan" "$destino/utas-scan-arm64" "$destino/utas-scan-x86_64"
+          for arch in arm64 x86_64; do
+            achado=$(lipo -archs "$destino/utas-scan-$arch")
+            if [ "$achado" != "$arch" ]; then
+              echo "::error::utas-scan-$arch com arquitetura errada ($achado)"
+              exit 1
+            fi
+          done
 
       - name: Gerar o DMG
         run: |
@@ -154,6 +164,15 @@ jobs:
           cp -R build/macos/Build/Products/Release/Utas.app "$pasta/"
           ln -s /Applications "$pasta/Applications"
           hdiutil create -volname Utas -srcfolder "$pasta" -ov -format UDZO "Utas-$VERSAO.dmg"
+
+      - name: Conferir que o utas-scan do DMG roda (Apple, por link)
+        run: |
+          volume="$RUNNER_TEMP/volume"
+          mkdir -p "$volume"
+          hdiutil attach "Utas-$VERSAO.dmg" -nobrowse -readonly -mountpoint "$volume"
+          ln -s "$volume/Utas.app/Contents/MacOS/utas-scan" "$RUNNER_TEMP/utas-scan"
+          "$RUNNER_TEMP/utas-scan" pasta
+          hdiutil detach "$volume"
 
       - uses: actions/upload-artifact@v4
         with:
