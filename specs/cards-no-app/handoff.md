@@ -67,3 +67,4 @@ Falta de permissão, `gh` antigo e `gh` deslogado só têm teste automatizado, p
 
 - **2026-12-27 · planejamento** — as 13 subtarefas vêm das 8 tarefas do plano, cobrem toda a Definição de pronto e não saem do pitch → Subtarefas aprovadas pelo fluxo. (fluxo)
 - **2026-12-27 · review** — rodada C1.1 sem bugs e com todos os itens do pitch atendidos no código → nada a corrigir; segue para a documentação. (fluxo)
+- **2026-12-27 · aprovação** — conferência no app com os exemplos e um board real → aprovado para a `main` e para a versão 1.1.0; a pedido, saíram as setas ao lado de "Anterior" e "Próxima". (usuário)
