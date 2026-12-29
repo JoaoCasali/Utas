@@ -6,7 +6,7 @@ Concluída. Clicar num item do painel o seleciona, um botão na lateral direita 
 
 - Review: uma rodada, sem problemas.
 - Testes: `flutter analyze` limpo e `flutter test` com 208 testes passando (eram 191).
-- O app não foi aberto: falta a verificação manual abaixo.
+- Verificação manual: feita e aprovada em 29/12/2026.
 
 ## Pendências
 
@@ -77,3 +77,4 @@ Só por teste automatizado: falha da área de transferência e `Cmd+C`.
 - **2026-12-29 · execução** — Barra a 640 px estourava só com a regra de largura do plano → a periodicidade também é descontada antes de limitar o título; sem botões, a barra não muda. (fluxo)
 - **2026-12-29 · review** — Rodada C1.1 → sem problemas; nenhum bug a corrigir ou descartado. (fluxo)
 - **2026-12-29 · verificação manual** — A periodicidade ficava longe do recarregar, com os botões novos no meio → os dois viram um botão só, com ícone e texto, como o "Copiar". (usuário)
+- **2026-12-29 · verificação manual** — Funcionalidade testada no app → aprovada para o merge na `main`. (usuário)
