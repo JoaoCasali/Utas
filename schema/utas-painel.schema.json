@@ -111,7 +111,7 @@
         "overline": { "type": ["string", "null"], "description": "Linha de identificação acima do título." },
         "title": { "type": "string", "minLength": 1 },
         "subtitle": { "type": ["string", "null"], "description": "Linha de apoio." },
-        "url": { "type": ["string", "null"], "description": "Se existir, o item abre no navegador ao clicar." },
+        "url": { "type": ["string", "null"], "description": "Se existir, o item pode ser selecionado (para copiar título e link) e ganha um botão que o abre no navegador." },
         "level": { "$ref": "#/$defs/level", "description": "Padrão: o nível da seção." },
         "tags": { "type": ["array", "null"], "items": { "type": "string" } },
         "note": { "type": ["string", "null"] },

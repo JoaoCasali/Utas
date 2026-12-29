@@ -52,7 +52,8 @@ aba nova da janela existente e a traz para a frente. Debug e Release são indepe
 Atalhos: `→` / `Espaço` / `PageDown` próxima · `←` / `PageUp` anterior ·
 `Home` / `End` primeira/última · `F5` ou `Ctrl+R` recarrega · `Ctrl+O` abre JSON(s) em nova aba ·
 `Ctrl+W` (ou clique do meio) fecha a aba · `Ctrl+Tab` / `Ctrl+PageDown` próxima aba ·
-`Ctrl+Shift+Tab` / `Ctrl+PageUp` aba anterior.
+`Ctrl+Shift+Tab` / `Ctrl+PageUp` aba anterior · num painel, `Ctrl+C` (`Cmd+C` no macOS)
+copia os itens selecionados e `Esc` limpa a seleção.
 
 ## Formato do JSON
 
@@ -135,7 +136,14 @@ Relatório genérico, sem relação com código: blocos lado a lado (empilham qu
   última gravação do JSON (ou a da busca, num painel com fonte).
 - `level`: `ok` (verde), `warning` (amarelo), `error` (vermelho) ou `neutral` (cinza). O
   padrão da seção é `neutral`; o do item é o da seção. As `tags` usam a cor do item.
-- Item ou detalhe com `url` abre no navegador padrão ao clicar (o cursor só muda neles).
+- Clicar num item com `url` o seleciona e destaca; clicar de novo desmarca. O botão na
+  lateral direita do item o abre no navegador padrão, e um detalhe com `url` abre ao
+  clicar. Itens sem `url` não são selecionáveis.
+- Com algo selecionado, o topo mostra "Copiar (N)" e o botão de limpar a seleção. A cópia
+  é texto simples, uma linha `título - url` por item, na ordem da tela, sem os detalhes;
+  depois dela a seleção é limpa. `Ctrl+C` (`Cmd+C` no macOS) também copia, e `Esc` também
+  limpa. Cada aba tem a própria seleção, e itens com a mesma `url` contam como um. Numa
+  atualização, continua selecionado o que segue no painel.
 - `F5` / `Ctrl+R` relê o arquivo (num painel com fonte, busca de novo; veja abaixo). Num
   painel de blocos prontos, os dados novos ficam com quem gerou o painel. Os atalhos de
   etapa não fazem nada numa aba de painel.
@@ -159,7 +167,7 @@ Se alguma PR não puder ser lida, aparece a coluna "Não consegui ler". Exemplo:
 
 - `source` e `blocks` são exclusivos: os dois juntos não abrem.
 - `refreshMinutes` (opcional): de quantos em quantos minutos o painel se atualiza. Padrão
-  15; o mínimo é 5 (um valor menor vira 5). O cabeçalho, ao lado do botão de recarregar,
+  15; o mínimo é 5 (um valor menor vira 5). O botão de recarregar
   mostra "a cada N min" e, se o JSON pediu menos que o mínimo, um ícone de aviso com o
   valor pedido.
 - `owner` (opcional): só as PRs deste dono (organização ou usuário).

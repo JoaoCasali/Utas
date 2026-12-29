@@ -146,6 +146,41 @@ void main() {
     await encerra(tester);
   });
 
+  testWidgets('a atualização mantém na seleção o que continua no painel', (
+    tester,
+  ) async {
+    Map<String, dynamic> pr(int number, String? review) => {
+      'repo': 'org/api',
+      'number': number,
+      'review': review,
+    };
+    final fake = FakeGh(prs: [pr(1, 'APPROVED'), pr(2, 'APPROVED')]);
+    await tester.pumpWidget(
+      UtasApp(initialPaths: [write({'type': 'github-prs'})], gh: fake),
+    );
+    await settle(tester);
+    await tester.tap(find.text('Titulo 1 (#1)'));
+    await tester.tap(find.text('Titulo 2 (#2)'));
+    await tester.pump();
+    expect(find.text('Copiar (2)'), findsOneWidget);
+
+    // A 1 muda de seção e a 2 sai do painel.
+    fake.prs
+      ..clear()
+      ..add(pr(1, null));
+    await tester.sendKeyEvent(LogicalKeyboardKey.f5);
+    await settle(tester);
+    expect(find.text('PRONTAS PARA MERGE'), findsNothing);
+    expect(find.text('Copiar (1)'), findsOneWidget);
+
+    fake.falhaGeral = const GhFalhou('rede fora');
+    await tester.sendKeyEvent(LogicalKeyboardKey.f5);
+    await settle(tester);
+    expect(find.textContaining('Não consegui atualizar'), findsOneWidget);
+    expect(find.text('Copiar (1)'), findsOneWidget);
+    await encerra(tester);
+  });
+
   testWidgets('fechar a aba cancela o timer', (tester) async {
     final fake = gh();
     await tester.pumpWidget(

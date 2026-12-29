@@ -11,19 +11,65 @@ class BarraTitulo extends StatelessWidget {
   /// O que vem depois do título; ocupa a sobra da largura.
   final Widget? details;
 
-  /// Informação ao lado do botão de recarregar.
-  final Widget? status;
+  /// Botões antes do recarregar. Com eles, o título fica limitado à
+  /// metade do que sobra, para todos caberem em janela estreita.
+  final Widget? actions;
   final String reloadTooltip;
+
+  /// Texto do botão de recarregar; sem ele, o botão é só o ícone.
+  final String? reloadLabel;
+
+  /// Mostra um ícone de aviso junto do [reloadLabel].
+  final bool reloadWarning;
   final VoidCallback? onReload;
 
   const BarraTitulo({
     super.key,
     required this.title,
     this.details,
-    this.status,
+    this.actions,
     this.reloadTooltip = 'Recarregar (F5)',
+    this.reloadLabel,
+    this.reloadWarning = false,
     this.onReload,
   });
+
+  /// Título, que não empurra o resto para fora da barra, e detalhes.
+  List<Widget> _titulo(double width) => [
+    ConstrainedBox(
+      constraints: BoxConstraints(maxWidth: width / 2),
+      child: Text(
+        title,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: const TextStyle(
+          fontSize: 14,
+          fontWeight: FontWeight.w600,
+          color: AppColors.textPrimary,
+        ),
+      ),
+    ),
+    const SizedBox(width: 20),
+    Expanded(child: details ?? const SizedBox.shrink()),
+  ];
+
+  Widget? _recarregar() {
+    if (reloadLabel != null) {
+      return BotaoBarra(
+        tooltip: reloadTooltip,
+        icon: Icons.refresh,
+        label: reloadLabel!,
+        warning: reloadWarning,
+        onPressed: onReload,
+      );
+    }
+    if (onReload == null) return null;
+    return IconGhostButton(
+      tooltip: reloadTooltip,
+      icon: Icons.refresh,
+      onPressed: onReload!,
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -34,41 +80,28 @@ class BarraTitulo extends StatelessWidget {
           height: 44,
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: LayoutBuilder(
-              builder: (context, constraints) => Row(
-                children: [
-                  // Um título longo não empurra o resto para fora da barra.
-                  ConstrainedBox(
-                    constraints: BoxConstraints(
-                      maxWidth: constraints.maxWidth / 2,
+            child: actions == null
+                ? LayoutBuilder(
+                    builder: (context, constraints) => Row(
+                      children: [
+                        ..._titulo(constraints.maxWidth),
+                        ?_recarregar(),
+                      ],
                     ),
-                    child: Text(
-                      title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w600,
-                        color: AppColors.textPrimary,
+                  )
+                // Os botões são medidos antes; o título divide o resto.
+                : Row(
+                    children: [
+                      Expanded(
+                        child: LayoutBuilder(
+                          builder: (context, constraints) =>
+                              Row(children: _titulo(constraints.maxWidth)),
+                        ),
                       ),
-                    ),
+                      actions!,
+                      ?_recarregar(),
+                    ],
                   ),
-                  const SizedBox(width: 20),
-                  Expanded(child: details ?? const SizedBox.shrink()),
-                  if (status != null) ...[
-                    const SizedBox(width: 12),
-                    status!,
-                    const SizedBox(width: 4),
-                  ],
-                  if (onReload != null)
-                    IconGhostButton(
-                      tooltip: reloadTooltip,
-                      icon: Icons.refresh,
-                      onPressed: onReload!,
-                    ),
-                ],
-              ),
-            ),
           ),
         ),
         const Divider(height: 1, thickness: 1, color: AppColors.border),
@@ -120,17 +153,75 @@ class DetalhesArquivo extends StatelessWidget {
   }
 }
 
+/// Botão da [BarraTitulo] com ícone e texto.
+class BotaoBarra extends StatelessWidget {
+  final String tooltip;
+  final IconData icon;
+  final String label;
+  final Color color;
+
+  /// Mostra um ícone de aviso antes do texto.
+  final bool warning;
+  final VoidCallback? onPressed;
+
+  const BotaoBarra({
+    super.key,
+    required this.tooltip,
+    required this.icon,
+    required this.label,
+    this.color = AppColors.textMuted,
+    this.warning = false,
+    required this.onPressed,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Tooltip(
+      message: tooltip,
+      child: TextButton.icon(
+        onPressed: onPressed,
+        icon: Icon(icon, size: 16),
+        label: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (warning) ...[
+              const Icon(
+                Icons.warning_amber,
+                size: 14,
+                color: AppColors.warning,
+              ),
+              const SizedBox(width: 6),
+            ],
+            Text(label),
+          ],
+        ),
+        style: TextButton.styleFrom(
+          foregroundColor: color,
+          disabledForegroundColor: color,
+          textStyle: const TextStyle(fontSize: 13),
+          padding: const EdgeInsets.symmetric(horizontal: 10),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
+        ),
+      ),
+    );
+  }
+}
+
 /// Botão só de ícone, discreto: sem preenchimento nem borda, realça no hover.
 class IconGhostButton extends StatelessWidget {
   final String tooltip;
   final IconData icon;
   final VoidCallback onPressed;
 
+  /// 28 px, sem área de toque extra: para caber num item sem aumentá-lo.
+  final bool compact;
+
   const IconGhostButton({
     super.key,
     required this.tooltip,
     required this.icon,
     required this.onPressed,
+    this.compact = false,
   });
 
   @override
@@ -138,12 +229,18 @@ class IconGhostButton extends StatelessWidget {
     return IconButton(
       tooltip: tooltip,
       onPressed: onPressed,
-      icon: Icon(icon, size: 18),
+      icon: Icon(icon, size: compact ? 16 : 18),
+      padding: compact ? EdgeInsets.zero : null,
+      constraints: compact
+          ? const BoxConstraints.tightFor(width: 28, height: 28)
+          : null,
+      visualDensity: compact ? VisualDensity.standard : null,
       color: AppColors.textMuted,
       hoverColor: AppColors.surface,
       highlightColor: AppColors.border,
       style: IconButton.styleFrom(
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
+        tapTargetSize: compact ? MaterialTapTargetSize.shrinkWrap : null,
       ),
     );
   }

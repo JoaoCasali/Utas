@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../core/selecao_painel.dart';
 import '../models/painel.dart';
 import '../services/presentation_loader.dart' show formatarDataHora;
 import 'app_colors.dart';
@@ -43,9 +44,22 @@ class PainelView extends StatelessWidget {
   /// Aviso entre a barra de título e os blocos.
   final Widget? banner;
 
-  /// Chamado ao clicar num item ou detalhe com link. O padrão abre o
-  /// endereço no navegador.
+  /// Chamado pelo botão de abrir de um item e ao clicar num detalhe com
+  /// link. O padrão abre o endereço no navegador.
   final void Function(Uri uri) onOpenLink;
+
+  /// Links dos itens selecionados.
+  final Set<String> selected;
+
+  /// Chamado ao clicar num item com link.
+  final void Function(String url)? onToggle;
+
+  /// Botões do topo, que só aparecem com algo selecionado.
+  final VoidCallback? onCopy;
+  final VoidCallback? onClear;
+
+  /// Acabou de copiar: mostra "Copiado" no lugar dos botões.
+  final bool copied;
 
   const PainelView({
     super.key,
@@ -55,6 +69,11 @@ class PainelView extends StatelessWidget {
     this.onReload,
     this.banner,
     this.onOpenLink = _launchInBrowser,
+    this.selected = const {},
+    this.onToggle,
+    this.onCopy,
+    this.onClear,
+    this.copied = false,
   });
 
   void _open(String url) {
@@ -62,8 +81,15 @@ class PainelView extends StatelessWidget {
     if (uri != null) onOpenLink(uri);
   }
 
+  void _toggle(String url) => onToggle?.call(url);
+
   @override
   Widget build(BuildContext context) {
+    final actions = _ItemActions(
+      selected: selected,
+      onToggle: _toggle,
+      onOpen: _open,
+    );
     return Column(
       children: [
         _Header(
@@ -71,21 +97,25 @@ class PainelView extends StatelessWidget {
           jsonPath: jsonPath,
           updatedAt: updatedAt,
           onReload: onReload,
+          selectedCount: selected.length,
+          onCopy: onCopy,
+          onClear: onClear,
+          copied: copied,
         ),
         if (banner != null)
           Padding(padding: const EdgeInsets.all(12), child: banner),
-        Expanded(child: _buildBlocks()),
+        Expanded(child: _buildBlocks(actions)),
       ],
     );
   }
 
-  Widget _buildBlocks() {
+  Widget _buildBlocks(_ItemActions actions) {
     if (painel.layout == PainelLayout.kanban) {
       return Padding(
         padding: const EdgeInsets.all(_pagePadding),
         child: KeyedSubtree(
           key: const ValueKey('painel-blocks'),
-          child: _Kanban(blocks: painel.blocks, onOpen: _open),
+          child: _Kanban(blocks: painel.blocks, actions: actions),
         ),
       );
     }
@@ -110,7 +140,7 @@ class PainelView extends StatelessWidget {
                     Expanded(
                       child: _BlockView(
                         block: painel.blocks[i],
-                        onOpen: _open,
+                        actions: actions,
                         scrollKey: ValueKey('painel-block-scroll-$i'),
                       ),
                     ),
@@ -134,7 +164,7 @@ class PainelView extends StatelessWidget {
                     if (c > 0) const SizedBox(width: _gap),
                     Expanded(
                       child: c < chunk.length
-                          ? _BlockView(block: chunk[c], onOpen: _open)
+                          ? _BlockView(block: chunk[c], actions: actions)
                           : const SizedBox.shrink(),
                     ),
                   ],
@@ -157,19 +187,40 @@ class PainelView extends StatelessWidget {
   }
 }
 
-/// Barra de título do painel. Com fonte, mostra "a cada N min" ao lado do
+/// O que um item precisa para ser selecionado e aberto.
+class _ItemActions {
+  final Set<String> selected;
+  final void Function(String url) onToggle;
+  final void Function(String url) onOpen;
+
+  const _ItemActions({
+    required this.selected,
+    required this.onToggle,
+    required this.onOpen,
+  });
+}
+
+/// Barra de título do painel. Com fonte, mostra "a cada N min" no
 /// botão de recarregar e avisa quando o JSON pediu menos que o mínimo.
 class _Header extends StatelessWidget {
   final Painel painel;
   final String jsonPath;
   final DateTime? updatedAt;
   final VoidCallback? onReload;
+  final int selectedCount;
+  final VoidCallback? onCopy;
+  final VoidCallback? onClear;
+  final bool copied;
 
   const _Header({
     required this.painel,
     required this.jsonPath,
     this.updatedAt,
     this.onReload,
+    required this.selectedCount,
+    this.onCopy,
+    this.onClear,
+    required this.copied,
   });
 
   static final _comecaComData = RegExp(r'^\d{2}/\d{2}/\d{4}');
@@ -186,35 +237,62 @@ class _Header extends StatelessWidget {
     return parts.isEmpty ? null : parts.join(' · ');
   }
 
+  /// "Copiar (N)" e limpar com seleção; "Copiado" logo depois de copiar.
+  Widget? get _actions {
+    if (selectedCount > 0) {
+      return Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const SizedBox(width: 8),
+          BotaoBarra(
+            tooltip: 'Copiar selecionados (Ctrl+C)',
+            icon: Icons.copy,
+            label: 'Copiar ($selectedCount)',
+            color: AppColors.accent,
+            onPressed: onCopy,
+          ),
+          IconGhostButton(
+            tooltip: 'Limpar seleção (Esc)',
+            icon: Icons.close,
+            onPressed: () => onClear?.call(),
+          ),
+        ],
+      );
+    }
+    if (!copied) return null;
+    return const Padding(
+      padding: EdgeInsets.symmetric(horizontal: 8),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(Icons.check, size: 16, color: AppColors.accent),
+          SizedBox(width: 6),
+          Text(
+            'Copiado',
+            style: TextStyle(fontSize: 13, color: AppColors.accent),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final source = painel.source;
     final ajustado = source != null && source.ajustadoAoMinimo;
-    const muted = TextStyle(fontSize: 13, color: AppColors.textMuted);
     return BarraTitulo(
       title: painel.title,
       details: DetalhesArquivo(filePath: jsonPath, info: _info),
-      status: source == null
+      reloadLabel: source == null
           ? null
-          : Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (ajustado) ...[
-                  const Icon(
-                    Icons.warning_amber,
-                    size: 14,
-                    color: AppColors.warning,
-                  ),
-                  const SizedBox(width: 6),
-                ],
-                Text('a cada ${source.refreshMinutes} min', style: muted),
-              ],
-            ),
+          : 'a cada ${source.refreshMinutes} min',
+      reloadWarning: ajustado,
       reloadTooltip: ajustado
           ? 'Recarregar (F5)\n'
                 'O JSON pede ${source.requestedMinutes} min; '
                 'o mínimo é ${PainelSource.minRefreshMinutes} min.'
           : 'Recarregar (F5)',
+      actions: _actions,
       onReload: onReload,
     );
   }
@@ -223,9 +301,9 @@ class _Header extends StatelessWidget {
 /// Blocos como colunas da altura da tela, cada uma com a própria rolagem.
 class _Kanban extends StatefulWidget {
   final List<PainelBlock> blocks;
-  final void Function(String url) onOpen;
+  final _ItemActions actions;
 
-  const _Kanban({required this.blocks, required this.onOpen});
+  const _Kanban({required this.blocks, required this.actions});
 
   @override
   State<_Kanban> createState() => _KanbanState();
@@ -266,7 +344,7 @@ class _KanbanState extends State<_Kanban> {
                     Expanded(
                       child: _KanbanColumn(
                         block: widget.blocks[i],
-                        onOpen: widget.onOpen,
+                        actions: widget.actions,
                         scrollKey: ValueKey('painel-block-scroll-$i'),
                       ),
                     ),
@@ -283,12 +361,12 @@ class _KanbanState extends State<_Kanban> {
 
 class _KanbanColumn extends StatelessWidget {
   final PainelBlock block;
-  final void Function(String url) onOpen;
+  final _ItemActions actions;
   final Key scrollKey;
 
   const _KanbanColumn({
     required this.block,
-    required this.onOpen,
+    required this.actions,
     required this.scrollKey,
   });
 
@@ -346,7 +424,7 @@ class _KanbanColumn extends StatelessWidget {
                         ),
                       ),
                     for (final item in section.items)
-                      _ItemView(item: item, onOpen: onOpen),
+                      _ItemView(item: item, actions: actions),
                   ],
                 ],
               ),
@@ -405,12 +483,16 @@ class _CountTitle extends StatelessWidget {
 
 class _BlockView extends StatelessWidget {
   final PainelBlock block;
-  final void Function(String url) onOpen;
+  final _ItemActions actions;
 
   /// Com chave, o título do bloco fica fixo e o conteúdo rola sozinho.
   final Key? scrollKey;
 
-  const _BlockView({required this.block, required this.onOpen, this.scrollKey});
+  const _BlockView({
+    required this.block,
+    required this.actions,
+    this.scrollKey,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -455,7 +537,7 @@ class _BlockView extends StatelessWidget {
           ),
         ),
       for (final section in block.sections)
-        _SectionView(section: section, onOpen: onOpen),
+        _SectionView(section: section, actions: actions),
     ];
 
     if (scrollKey == null) {
@@ -485,9 +567,9 @@ class _BlockView extends StatelessWidget {
 
 class _SectionView extends StatelessWidget {
   final PainelSection section;
-  final void Function(String url) onOpen;
+  final _ItemActions actions;
 
-  const _SectionView({required this.section, required this.onOpen});
+  const _SectionView({required this.section, required this.actions});
 
   @override
   Widget build(BuildContext context) {
@@ -502,7 +584,8 @@ class _SectionView extends StatelessWidget {
             level: section.level,
           ),
         ),
-        for (final item in section.items) _ItemView(item: item, onOpen: onOpen),
+        for (final item in section.items)
+          _ItemView(item: item, actions: actions),
       ],
     );
   }
@@ -511,10 +594,10 @@ class _SectionView extends StatelessWidget {
 /// Região clicável: cursor de clique e toque só quando há `url`.
 class _Link extends StatelessWidget {
   final String? url;
-  final void Function(String url) onOpen;
+  final void Function(String url) onTap;
   final Widget child;
 
-  const _Link({required this.url, required this.onOpen, required this.child});
+  const _Link({required this.url, required this.onTap, required this.child});
 
   @override
   Widget build(BuildContext context) {
@@ -524,7 +607,7 @@ class _Link extends StatelessWidget {
       cursor: SystemMouseCursors.click,
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
-        onTap: () => onOpen(target),
+        onTap: () => onTap(target),
         child: child,
       ),
     );
@@ -533,138 +616,168 @@ class _Link extends StatelessWidget {
 
 class _ItemView extends StatelessWidget {
   final PainelItem item;
-  final void Function(String url) onOpen;
+  final _ItemActions actions;
 
-  const _ItemView({required this.item, required this.onOpen});
+  const _ItemView({required this.item, required this.actions});
 
   @override
   Widget build(BuildContext context) {
     final (color, fill) = _levelColors(item.level);
+    final url = linkDoItem(item);
+    final selected = url != null && actions.selected.contains(url);
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
-      child: _Link(
-        url: item.url,
-        onOpen: onOpen,
-        child: Container(
-          width: double.infinity,
-          clipBehavior: Clip.antiAlias,
-          decoration: BoxDecoration(
-            color: AppColors.surface,
-            borderRadius: BorderRadius.circular(6),
-            border: Border.all(color: AppColors.border),
-          ),
-          child: IntrinsicHeight(
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Container(width: 3, color: color),
-                Expanded(
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(11, 10, 14, 10),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        if (item.overline != null)
-                          Text(
-                            item.overline!,
-                            style: const TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w600,
-                              color: AppColors.textSecondary,
+      child: Semantics(
+        container: true,
+        selected: url == null ? null : selected,
+        child: _Link(
+          url: url,
+          onTap: actions.onToggle,
+          child: Container(
+            width: double.infinity,
+            clipBehavior: Clip.antiAlias,
+            // A borda mantém a espessura, para nada se mover ao selecionar.
+            decoration: BoxDecoration(
+              color: selected
+                  ? Color.alphaBlend(AppColors.accentFill, AppColors.surface)
+                  : AppColors.surface,
+              borderRadius: BorderRadius.circular(6),
+              border: Border.all(
+                color: selected ? AppColors.accent : AppColors.border,
+              ),
+            ),
+            child: IntrinsicHeight(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Container(width: 3, color: color),
+                  Expanded(
+                    child: Padding(
+                      padding: EdgeInsets.fromLTRB(
+                        11,
+                        10,
+                        url == null ? 14 : 8,
+                        10,
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          if (item.overline != null)
+                            Text(
+                              item.overline!,
+                              style: const TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                                color: AppColors.textSecondary,
+                              ),
                             ),
-                          ),
-                        Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 2),
-                          child: Text(
-                            item.title,
-                            style: const TextStyle(
-                              fontSize: 14,
-                              color: AppColors.textPrimary,
-                            ),
-                          ),
-                        ),
-                        if (item.subtitle != null)
-                          Text(
-                            item.subtitle!,
-                            style: const TextStyle(
-                              fontSize: 12,
-                              fontFamily: 'Consolas',
-                              color: AppColors.textMuted,
-                            ),
-                          ),
-                        if (item.tags.isNotEmpty)
                           Padding(
-                            padding: const EdgeInsets.only(top: 6),
-                            child: Wrap(
-                              spacing: 6,
-                              runSpacing: 6,
-                              children: [
-                                for (final tag in item.tags)
-                                  Container(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 8,
-                                      vertical: 2,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: fill,
-                                      borderRadius: BorderRadius.circular(4),
-                                    ),
-                                    child: Text(
-                                      tag,
-                                      style: TextStyle(
-                                        fontSize: 12,
-                                        color: color,
-                                      ),
-                                    ),
-                                  ),
-                              ],
-                            ),
-                          ),
-                        if (item.note?.isNotEmpty ?? false)
-                          Padding(
-                            padding: const EdgeInsets.only(top: 6),
+                            padding: const EdgeInsets.symmetric(vertical: 2),
                             child: Text(
-                              item.note!,
-                              style: TextStyle(fontSize: 13, color: color),
+                              item.title,
+                              style: const TextStyle(
+                                fontSize: 14,
+                                color: AppColors.textPrimary,
+                              ),
                             ),
                           ),
-                        if (item.details.isNotEmpty)
-                          Padding(
-                            padding: const EdgeInsets.only(top: 6),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                for (final detail in item.details)
-                                  _Link(
-                                    url: detail.url,
-                                    onOpen: onOpen,
-                                    child: Padding(
+                          if (item.subtitle != null)
+                            Text(
+                              item.subtitle!,
+                              style: const TextStyle(
+                                fontSize: 12,
+                                fontFamily: 'Consolas',
+                                color: AppColors.textMuted,
+                              ),
+                            ),
+                          if (item.tags.isNotEmpty)
+                            Padding(
+                              padding: const EdgeInsets.only(top: 6),
+                              child: Wrap(
+                                spacing: 6,
+                                runSpacing: 6,
+                                children: [
+                                  for (final tag in item.tags)
+                                    Container(
                                       padding: const EdgeInsets.symmetric(
-                                        vertical: 1,
+                                        horizontal: 8,
+                                        vertical: 2,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: fill,
+                                        borderRadius: BorderRadius.circular(4),
                                       ),
                                       child: Text(
-                                        '• ${detail.text}',
+                                        tag,
                                         style: TextStyle(
-                                          fontSize: 13,
-                                          color: detail.url != null
-                                              ? AppColors.textPrimary
-                                              : AppColors.textSecondary,
-                                          decoration: detail.url != null
-                                              ? TextDecoration.underline
-                                              : null,
-                                          decorationColor: AppColors.textMuted,
+                                          fontSize: 12,
+                                          color: color,
                                         ),
                                       ),
                                     ),
-                                  ),
-                              ],
+                                ],
+                              ),
                             ),
-                          ),
-                      ],
+                          if (item.note?.isNotEmpty ?? false)
+                            Padding(
+                              padding: const EdgeInsets.only(top: 6),
+                              child: Text(
+                                item.note!,
+                                style: TextStyle(fontSize: 13, color: color),
+                              ),
+                            ),
+                          if (item.details.isNotEmpty)
+                            Padding(
+                              padding: const EdgeInsets.only(top: 6),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  for (final detail in item.details)
+                                    _Link(
+                                      url: detail.url,
+                                      onTap: actions.onOpen,
+                                      child: Padding(
+                                        padding: const EdgeInsets.symmetric(
+                                          vertical: 1,
+                                        ),
+                                        child: Text(
+                                          '• ${detail.text}',
+                                          style: TextStyle(
+                                            fontSize: 13,
+                                            color: detail.url != null
+                                                ? AppColors.textPrimary
+                                                : AppColors.textSecondary,
+                                            decoration: detail.url != null
+                                                ? TextDecoration.underline
+                                                : null,
+                                            decorationColor:
+                                                AppColors.textMuted,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                ],
+                              ),
+                            ),
+                        ],
+                      ),
                     ),
                   ),
-                ),
-              ],
+                  if (url != null)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 6, right: 6),
+                      child: Align(
+                        alignment: Alignment.topCenter,
+                        child: IconGhostButton(
+                          tooltip: 'Abrir no navegador',
+                          icon: Icons.open_in_new,
+                          compact: true,
+                          onPressed: () => actions.onOpen(url),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
             ),
           ),
         ),
