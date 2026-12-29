@@ -2,6 +2,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:utas/models/painel.dart';
+import 'package:utas/ui/app_colors.dart';
 import 'package:utas/ui/painel_view.dart';
 
 Painel _painel() => Painel.fromJson({
@@ -56,20 +57,32 @@ Future<List<Uri>> _pump(
   Size size, {
   Painel? painel,
   VoidCallback? onReload,
+  Set<String>? selected,
+  bool copied = false,
 }) async {
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
   final opened = <Uri>[];
+  final marcados = selected ?? <String>{};
   await tester.pumpWidget(
     MaterialApp(
       home: Scaffold(
-        body: PainelView(
-          painel: painel ?? _painel(),
-          jsonPath: 'pasta/painel.json',
-          updatedAt: DateTime(2026, 12, 27, 14, 5),
-          onOpenLink: opened.add,
-          onReload: onReload ?? () {},
+        body: StatefulBuilder(
+          builder: (context, setState) => PainelView(
+            painel: painel ?? _painel(),
+            jsonPath: 'pasta/painel.json',
+            updatedAt: DateTime(2026, 12, 27, 14, 5),
+            onOpenLink: opened.add,
+            onReload: onReload ?? () {},
+            selected: marcados,
+            copied: copied,
+            onCopy: () {},
+            onClear: () => setState(marcados.clear),
+            onToggle: (url) => setState(() {
+              if (!marcados.remove(url)) marcados.add(url);
+            }),
+          ),
         ),
       ),
     ),
@@ -134,6 +147,51 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('topo: copiar e limpar só com seleção', (tester) async {
+    await _pump(tester, const Size(1400, 900));
+    expect(find.textContaining('Copiar ('), findsNothing);
+    expect(find.byTooltip('Limpar seleção (Esc)'), findsNothing);
+    expect(find.text('Copiado'), findsNothing);
+
+    await tester.tap(find.text('Com link (#1)'));
+    await tester.tap(find.text('Card (#3)'));
+    await tester.pump();
+    expect(find.text('Copiar (2)'), findsOneWidget);
+    await tester.tap(find.byTooltip('Limpar seleção (Esc)'));
+    await tester.pump();
+    expect(find.textContaining('Copiar ('), findsNothing);
+    expect(find.byTooltip('Limpar seleção (Esc)'), findsNothing);
+  });
+
+  testWidgets('topo: "Copiado" no lugar dos botões', (tester) async {
+    await _pump(tester, const Size(1400, 900), copied: true);
+    expect(find.text('Copiado'), findsOneWidget);
+    expect(find.textContaining('Copiar ('), findsNothing);
+  });
+
+  testWidgets('barra com os botões cabe em janela estreita', (tester) async {
+    await _pump(
+      tester,
+      const Size(640, 600),
+      selected: {'a', 'b', 'c'},
+      painel: Painel(
+        title: 'Um título de painel bem comprido para a janela',
+        source: PainelSource.fromJson({
+          'type': 'github-prs',
+          'refreshMinutes': 2,
+        }),
+        blocks: const [PainelBlock(message: 'Nada.')],
+      ),
+    );
+    expect(tester.takeException(), isNull);
+    expect(find.text('Copiar (3)').hitTestable(), findsOneWidget);
+    expect(
+      find.byTooltip('Limpar seleção (Esc)').hitTestable(),
+      findsOneWidget,
+    );
+    expect(tester.getRect(find.byIcon(Icons.refresh)).right, lessThan(640));
+  });
+
   testWidgets('blocos lado a lado em janela larga', (tester) async {
     await _pump(tester, const Size(1400, 900));
     final a = tester.getTopLeft(find.text('Bloco A'));
@@ -150,23 +208,134 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('clique abre o link certo; item sem link não reage', (
+  /// Caixa do item que mostra [title].
+  BoxDecoration caixa(WidgetTester tester, String title) =>
+      tester
+              .widget<Container>(
+                find
+                    .ancestor(
+                      of: find.text(title),
+                      matching: find.byType(Container),
+                    )
+                    .first,
+              )
+              .decoration!
+          as BoxDecoration;
+
+  bool destacado(WidgetTester tester, String title) =>
+      (caixa(tester, title).border! as Border).top.color == AppColors.accent;
+
+  Finder botaoAbrir(String title) => find.descendant(
+    of: find
+        .ancestor(of: find.text(title), matching: find.byType(Container))
+        .first,
+    matching: find.byTooltip('Abrir no navegador'),
+  );
+
+  testWidgets('clique seleciona e desmarca, sem abrir o navegador', (
     tester,
   ) async {
-    final opened = await _pump(tester, const Size(1400, 900));
+    final selected = <String>{};
+    final opened = await _pump(
+      tester,
+      const Size(1400, 900),
+      selected: selected,
+    );
+    final fundo = caixa(tester, 'Com link (#1)').color;
+    final antes = tester.getRect(find.text('Com link (#1)'));
     await tester.tap(find.text('Com link (#1)'));
-    expect(opened.last.toString(), 'https://example.com/pr/1');
+    await tester.pump();
+    expect(selected, {'https://example.com/pr/1'});
+    expect(destacado(tester, 'Com link (#1)'), isTrue);
+    expect(caixa(tester, 'Com link (#1)').color, isNot(fundo));
+    expect(tester.getRect(find.text('Com link (#1)')), antes);
+
+    // Outra coluna, ao mesmo tempo.
     await tester.tap(find.text('Card (#3)'));
-    expect(opened.last.toString(), 'https://example.com/card/3');
-    opened.clear();
+    await tester.pump();
+    expect(destacado(tester, 'Card (#3)'), isTrue);
+    expect(selected, hasLength(2));
+
+    await tester.tap(find.text('Com link (#1)'));
+    await tester.pump();
+    expect(destacado(tester, 'Com link (#1)'), isFalse);
+    expect(selected, {'https://example.com/card/3'});
+
+    await tester.tap(find.text('Sem link (#2)'));
+    await tester.pump();
+    expect(selected, hasLength(1));
+    expect(destacado(tester, 'Sem link (#2)'), isFalse);
+    expect(opened, isEmpty);
+  });
+
+  testWidgets('PR dentro do card abre; linha sem link seleciona o card', (
+    tester,
+  ) async {
+    final selected = <String>{};
+    final opened = await _pump(
+      tester,
+      const Size(1400, 900),
+      selected: selected,
+    );
     await tester.tap(find.text('• api #1 - OPEN'));
     expect(opened.single.toString(), 'https://example.com/pr/1');
+    expect(selected, isEmpty);
     opened.clear();
-    await tester.tap(find.text('Sem link (#2)'));
-    expect(opened, isEmpty);
-    // Detalhe sem link não tem ação própria: o clique cai no item (o card).
     await tester.tap(find.text('• branch feat/x'));
-    expect(opened.single.toString(), 'https://example.com/card/3');
+    expect(opened, isEmpty);
+    expect(selected, {'https://example.com/card/3'});
+  });
+
+  testWidgets('itens com o mesmo link são destacados juntos', (tester) async {
+    final selected = <String>{};
+    await _pump(
+      tester,
+      const Size(1400, 900),
+      selected: selected,
+      painel: Painel.fromJson({
+        'kind': 'painel',
+        'blocks': [
+          {
+            'sections': [
+              {
+                'items': [
+                  {'title': 'A', 'url': 'https://example.com/x'},
+                  {'title': 'B', 'url': 'https://example.com/x'},
+                ],
+              },
+            ],
+          },
+        ],
+      }),
+    );
+    await tester.tap(find.text('A'));
+    await tester.pump();
+    expect(destacado(tester, 'A'), isTrue);
+    expect(destacado(tester, 'B'), isTrue);
+    expect(selected, hasLength(1));
+  });
+
+  testWidgets('botão abre o link sem mudar a seleção; sem link, não há', (
+    tester,
+  ) async {
+    final selected = <String>{};
+    final opened = await _pump(
+      tester,
+      const Size(1400, 900),
+      selected: selected,
+    );
+    expect(find.byTooltip('Abrir no navegador'), findsNWidgets(2));
+    expect(botaoAbrir('Sem link (#2)'), findsNothing);
+    await tester.tap(botaoAbrir('Com link (#1)'));
+    await tester.pump();
+    expect(opened.single.toString(), 'https://example.com/pr/1');
+    expect(selected, isEmpty);
+    // Na lateral direita do item, no alto.
+    final botao = tester.getRect(botaoAbrir('Card (#3)'));
+    final titulo = tester.getRect(find.text('Card (#3)'));
+    expect(botao.left, greaterThan(titulo.right));
+    expect(botao.size, const Size(28, 28));
+    expect(botao.top - titulo.top, lessThan(10));
   });
 
   testWidgets('cursor de clique só nos elementos com link', (tester) async {
@@ -362,10 +531,12 @@ void main() {
   testWidgets('kanban: colunas iguais, contagem, vazia visível e seções', (
     tester,
   ) async {
+    final selected = <String>{};
     final opened = await _pump(
       tester,
       const Size(1240, 600),
       painel: kanban(),
+      selected: selected,
     );
     final xs = [
       for (final t in ['Errada', 'Vazia', 'Demais'])
@@ -380,7 +551,13 @@ void main() {
     expect(find.text('PRONTAS'), findsOneWidget);
     expect(find.text('AGUARDANDO'), findsOneWidget);
     await tester.tap(find.text('P'));
+    await tester.pump();
+    expect(selected, {'https://example.com/p'});
+    expect(destacado(tester, 'P'), isTrue);
+    expect(opened, isEmpty);
+    await tester.tap(botaoAbrir('P'));
     expect(opened.single.toString(), 'https://example.com/p');
+    expect(selected, hasLength(1));
     // A coluna rola sozinha, com o título fixo.
     await tester.drag(
       find.byKey(const ValueKey('painel-block-scroll-0')),
