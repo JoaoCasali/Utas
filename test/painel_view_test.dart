@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:utas/models/painel.dart';
 import 'package:utas/ui/app_colors.dart';
+import 'package:utas/ui/barra_titulo.dart';
 import 'package:utas/ui/painel_view.dart';
 
 Painel _painel() => Painel.fromJson({
@@ -473,7 +474,7 @@ void main() {
     expect(find.byTooltip('Recarregar (F5)'), findsOneWidget);
   });
 
-  testWidgets('recarregar: ícone na borda da barra, periodicidade à esquerda', (
+  testWidgets('recarregar: ícone e periodicidade num botão só, na borda da barra', (
     tester,
   ) async {
     var cliques = 0;
@@ -481,14 +482,24 @@ void main() {
       tester,
       const Size(1400, 900),
       painel: comFonte({'type': 'github-prs'}),
+      selected: {'a'},
       onReload: () => cliques++,
     );
     final icone = tester.getRect(find.byIcon(Icons.refresh));
     final texto = tester.getRect(find.text('a cada 15 min'));
-    expect(texto.right, lessThan(icone.left));
-    expect(tester.getRect(find.byType(IconButton)).right, 1400 - 16);
+    final botao = tester.getRect(
+      find.ancestor(
+        of: find.text('a cada 15 min'),
+        matching: find.byType(BotaoBarra),
+      ),
+    );
+    final limpar = tester.getRect(find.byTooltip('Limpar seleção (Esc)'));
+    expect(icone.right, lessThan(texto.left));
+    expect(limpar.right, lessThanOrEqualTo(botao.left));
+    expect(botao.right, 1400 - 16);
     await tester.tap(find.byIcon(Icons.refresh));
-    expect(cliques, 1);
+    await tester.tap(find.text('a cada 15 min'));
+    expect(cliques, 2);
   });
 
   Painel kanban() => Painel.fromJson({

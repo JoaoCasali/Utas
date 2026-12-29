@@ -167,7 +167,7 @@ Se alguma PR não puder ser lida, aparece a coluna "Não consegui ler". Exemplo:
 
 - `source` e `blocks` são exclusivos: os dois juntos não abrem.
 - `refreshMinutes` (opcional): de quantos em quantos minutos o painel se atualiza. Padrão
-  15; o mínimo é 5 (um valor menor vira 5). O cabeçalho, ao lado do botão de recarregar,
+  15; o mínimo é 5 (um valor menor vira 5). O botão de recarregar
   mostra "a cada N min" e, se o JSON pediu menos que o mínimo, um ícone de aviso com o
   valor pedido.
 - `owner` (opcional): só as PRs deste dono (organização ou usuário).

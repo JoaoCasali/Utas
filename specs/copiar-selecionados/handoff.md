@@ -76,3 +76,4 @@ Só por teste automatizado: falha da área de transferência e `Cmd+C`.
 - **2026-12-29 · execução** — Item com `url` vazia ou só com espaços → tratado como sem link, para que esses itens não sejam selecionados juntos. (fluxo)
 - **2026-12-29 · execução** — Barra a 640 px estourava só com a regra de largura do plano → a periodicidade também é descontada antes de limitar o título; sem botões, a barra não muda. (fluxo)
 - **2026-12-29 · review** — Rodada C1.1 → sem problemas; nenhum bug a corrigir ou descartado. (fluxo)
+- **2026-12-29 · verificação manual** — A periodicidade ficava longe do recarregar, com os botões novos no meio → os dois viram um botão só, com ícone e texto, como o "Copiar". (usuário)

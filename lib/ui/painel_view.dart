@@ -200,7 +200,7 @@ class _ItemActions {
   });
 }
 
-/// Barra de título do painel. Com fonte, mostra "a cada N min" ao lado do
+/// Barra de título do painel. Com fonte, mostra "a cada N min" no
 /// botão de recarregar e avisa quando o JSON pediu menos que o mínimo.
 class _Header extends StatelessWidget {
   final Painel painel;
@@ -244,21 +244,12 @@ class _Header extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           const SizedBox(width: 8),
-          Tooltip(
-            message: 'Copiar selecionados (Ctrl+C)',
-            child: TextButton.icon(
-              onPressed: onCopy,
-              icon: const Icon(Icons.copy, size: 16),
-              label: Text('Copiar ($selectedCount)'),
-              style: TextButton.styleFrom(
-                foregroundColor: AppColors.accent,
-                textStyle: const TextStyle(fontSize: 13),
-                padding: const EdgeInsets.symmetric(horizontal: 10),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(6),
-                ),
-              ),
-            ),
+          BotaoBarra(
+            tooltip: 'Copiar selecionados (Ctrl+C)',
+            icon: Icons.copy,
+            label: 'Copiar ($selectedCount)',
+            color: AppColors.accent,
+            onPressed: onCopy,
           ),
           IconGhostButton(
             tooltip: 'Limpar seleção (Esc)',
@@ -289,26 +280,13 @@ class _Header extends StatelessWidget {
   Widget build(BuildContext context) {
     final source = painel.source;
     final ajustado = source != null && source.ajustadoAoMinimo;
-    const muted = TextStyle(fontSize: 13, color: AppColors.textMuted);
     return BarraTitulo(
       title: painel.title,
       details: DetalhesArquivo(filePath: jsonPath, info: _info),
-      status: source == null
+      reloadLabel: source == null
           ? null
-          : Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (ajustado) ...[
-                  const Icon(
-                    Icons.warning_amber,
-                    size: 14,
-                    color: AppColors.warning,
-                  ),
-                  const SizedBox(width: 6),
-                ],
-                Text('a cada ${source.refreshMinutes} min', style: muted),
-              ],
-            ),
+          : 'a cada ${source.refreshMinutes} min',
+      reloadWarning: ajustado,
       reloadTooltip: ajustado
           ? 'Recarregar (F5)\n'
                 'O JSON pede ${source.requestedMinutes} min; '

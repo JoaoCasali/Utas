@@ -125,7 +125,8 @@ R: Não. Cada aba guarda a sua seleção, e a cópia leva só a da aba aberta.
 
 ### Topo e atalhos
 
-- `BarraTitulo` ganhou `actions`, entre `status` e o recarregar. Só com elas, o título fica limitado à metade do que sobra depois da periodicidade e dos botões. Sem elas, a barra é a mesma de antes, inclusive nas apresentações.
+- `BarraTitulo` ganhou `actions`, antes do recarregar. Só com elas, o título fica limitado à metade do que sobra depois dos botões.
+- A periodicidade ("a cada N min") virou o texto do próprio botão de recarregar, com o mesmo `BotaoBarra` do "Copiar". Sem fonte, inclusive nas apresentações, o recarregar continua só com o ícone.
 - `Ctrl+C`, `Cmd+C` e `Esc` ficam em `_onSelectionKey`, fora do `CallbackShortcuts`, que consumiria a tecla antes do texto focado. Sem seleção, ou com um trecho de texto selecionado no caso da cópia, a tecla segue adiante.
 - O `Focus` de `HomePage` virou `FocusScope`: ao clicar fora de um texto selecionável, o foco volta para a página e os atalhos continuam valendo.
 - A cópia usa `Clipboard.setData`. "Copiado" fica por 2 segundos. Nenhuma dependência nova.
