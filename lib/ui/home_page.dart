@@ -8,6 +8,7 @@ import 'package:path/path.dart' as p;
 
 import '../core/gh.dart';
 import '../core/pasta_padrao.dart';
+import '../core/selecao_painel.dart';
 import '../models/painel.dart';
 import '../services/presentation_loader.dart';
 import 'app_colors.dart';
@@ -51,6 +52,13 @@ class _PresentationTab {
   /// Há uma carga em andamento: uma nova é ignorada.
   bool busy = false;
 
+  /// Links dos itens selecionados no painel.
+  final Set<String> selected = {};
+
+  /// Acabou de copiar: o topo mostra "Copiado" até [copiedTimer] disparar.
+  bool copied = false;
+  Timer? copiedTimer;
+
   _PresentationTab(this.path);
 
   String get label => switch (loaded) {
@@ -88,6 +96,7 @@ class _HomePageState extends State<HomePage> {
     _requests?.cancel();
     for (final tab in _tabs) {
       tab.refresh?.cancel();
+      tab.copiedTimer?.cancel();
     }
     super.dispose();
   }
@@ -129,6 +138,12 @@ class _HomePageState extends State<HomePage> {
           _ => 0,
         };
         tab.loading = false;
+        // Continua selecionado o que ainda está no painel.
+        if (loaded is LoadedPainel) {
+          tab.selected.retainAll(urlsDoPainel(loaded.painel));
+        } else {
+          tab.selected.clear();
+        }
       });
     } catch (e) {
       if (!mounted || !_tabs.contains(tab)) return;
@@ -182,6 +197,7 @@ class _HomePageState extends State<HomePage> {
   void _closeTab(int i) {
     if (i < 0 || i >= _tabs.length) return;
     _tabs[i].refresh?.cancel();
+    _tabs[i].copiedTimer?.cancel();
     setState(() {
       _tabs.removeAt(i);
       if (i < _active || _active >= _tabs.length) _active--;
@@ -211,6 +227,76 @@ class _HomePageState extends State<HomePage> {
     final loaded = tab?.loaded;
     if (tab == null || loaded is! LoadedPresentation) return;
     setState(() => tab.index = index.clamp(0, loaded.steps.length - 1));
+  }
+
+  void _toggle(_PresentationTab tab, String url) {
+    tab.copiedTimer?.cancel();
+    setState(() {
+      tab.copied = false;
+      if (!tab.selected.remove(url)) tab.selected.add(url);
+    });
+  }
+
+  void _clear(_PresentationTab tab) => setState(tab.selected.clear);
+
+  /// Copia os selecionados da aba. Se a cópia falhar, a seleção continua.
+  Future<void> _copy(_PresentationTab tab) async {
+    final loaded = tab.loaded;
+    if (loaded is! LoadedPainel || tab.selected.isEmpty) return;
+    final urls = {...tab.selected};
+    try {
+      await Clipboard.setData(
+        ClipboardData(text: textoSelecionados(loaded.painel, urls)),
+      );
+    } catch (_) {
+      return;
+    }
+    if (!mounted || !_tabs.contains(tab)) return;
+    tab.copiedTimer?.cancel();
+    setState(() {
+      tab.selected.removeAll(urls);
+      tab.copied = true;
+    });
+    tab.copiedTimer = Timer(const Duration(seconds: 2), () {
+      setState(() => tab.copied = false);
+    });
+  }
+
+  /// `Ctrl+C`, `Cmd+C` e `Esc` da seleção. Ficam fora do [CallbackShortcuts]
+  /// para a tecla seguir adiante quando não há o que fazer com ela.
+  KeyEventResult _onSelectionKey(FocusNode node, KeyEvent event) {
+    final tab = _tab;
+    if (tab == null || tab.loaded is! LoadedPainel || tab.selected.isEmpty) {
+      return KeyEventResult.ignored;
+    }
+    bool pressed(LogicalKeyboardKey key, {bool ctrl = false, bool cmd = false}) {
+      return SingleActivator(
+        key,
+        control: ctrl,
+        meta: cmd,
+        includeRepeats: false,
+      ).accepts(event, HardwareKeyboard.instance);
+    }
+
+    if (pressed(LogicalKeyboardKey.escape)) {
+      _clear(tab);
+      return KeyEventResult.handled;
+    }
+    final copy =
+        pressed(LogicalKeyboardKey.keyC, ctrl: true) ||
+        pressed(LogicalKeyboardKey.keyC, cmd: true);
+    if (!copy || _hasSelectedText()) return KeyEventResult.ignored;
+    _copy(tab);
+    return KeyEventResult.handled;
+  }
+
+  /// O foco está num texto com um trecho selecionado, que o `Ctrl+C` copia.
+  static bool _hasSelectedText() {
+    final selection = FocusManager.instance.primaryFocus?.context
+        ?.findAncestorStateOfType<EditableTextState>()
+        ?.textEditingValue
+        .selection;
+    return selection != null && selection.isValid && !selection.isCollapsed;
   }
 
   @override
@@ -244,8 +330,11 @@ class _HomePageState extends State<HomePage> {
         const SingleActivator(LogicalKeyboardKey.pageUp, control: true): () =>
             _cycleTab(-1),
       },
-      child: Focus(
+      // Um escopo próprio: ao clicar fora de um texto, o foco volta para cá,
+      // e os atalhos continuam valendo.
+      child: FocusScope(
         autofocus: true,
+        onKeyEvent: _onSelectionKey,
         child: Scaffold(body: _buildBody()),
       ),
     );
@@ -293,6 +382,11 @@ class _HomePageState extends State<HomePage> {
       jsonPath: loaded.jsonPath,
       updatedAt: loaded.updatedAt,
       onReload: _reload,
+      selected: tab.selected,
+      onToggle: (url) => _toggle(tab, url),
+      onCopy: () => _copy(tab),
+      onClear: () => _clear(tab),
+      copied: tab.copied,
       banner: tab.error == null
           ? null
           : _Banner(text: tab.error!, kind: _BannerKind.error),

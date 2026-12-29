@@ -194,6 +194,188 @@ void main() {
       expect(find.text('Antes'), findsNothing);
     });
 
+    group('seleção', () {
+      Map<String, dynamic> prs(String title, int number) => {
+        'kind': 'painel',
+        'title': title,
+        'blocks': [
+          {
+            'sections': [
+              {
+                'items': [
+                  for (final n in [number, number + 1])
+                    {'title': 'PR $n (#$n)', 'url': 'https://x/$n'},
+                ],
+              },
+            ],
+          },
+          {'title': 'Aviso', 'message': 'Mensagem do bloco'},
+        ],
+      };
+
+      const um = 'PR 1 (#1)';
+      const dois = 'PR 2 (#2)';
+      const linhaUm = 'PR 1 (#1) - https://x/1';
+      const linhaDois = 'PR 2 (#2) - https://x/2';
+
+      /// Guarda o que o app manda para a área de transferência.
+      List<String> mockClipboard(WidgetTester tester, {bool falha = false}) {
+        final written = <String>[];
+        tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          SystemChannels.platform,
+          (call) async {
+            if (call.method == 'Clipboard.setData') {
+              if (falha) throw PlatformException(code: 'falhou');
+              written.add((call.arguments as Map)['text'] as String);
+            }
+            return null;
+          },
+        );
+        addTearDown(
+          () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+            SystemChannels.platform,
+            null,
+          ),
+        );
+        return written;
+      }
+
+      Future<void> abre(WidgetTester tester, {List<String>? outros}) async {
+        final painel = write('painel.json', prs('Painel um', 1));
+        await tester.pumpWidget(
+          UtasApp(initialPaths: [painel.path, ...?outros]),
+        );
+        await settle(tester);
+      }
+
+      Future<void> toca(WidgetTester tester, Finder finder) async {
+        await tester.tap(finder);
+        await tester.pump();
+      }
+
+      Future<void> ctrlC(
+        WidgetTester tester, [
+        LogicalKeyboardKey modificador = LogicalKeyboardKey.controlLeft,
+      ]) async {
+        await tester.sendKeyDownEvent(modificador);
+        await tester.sendKeyEvent(LogicalKeyboardKey.keyC);
+        await tester.sendKeyUpEvent(modificador);
+        await tester.pump();
+      }
+
+      testWidgets('o botão copia na ordem da tela e mostra "Copiado"', (
+        tester,
+      ) async {
+        final written = mockClipboard(tester);
+        await abre(tester);
+        await toca(tester, find.text(dois));
+        await toca(tester, find.text(um));
+        await toca(tester, find.text('Copiar (2)'));
+        expect(written.single, '$linhaUm\n$linhaDois');
+        expect(find.textContaining('Copiar ('), findsNothing);
+        expect(find.text('Copiado'), findsOneWidget);
+        await tester.pump(const Duration(seconds: 2));
+        expect(find.text('Copiado'), findsNothing);
+      });
+
+      testWidgets('Ctrl+C e Cmd+C copiam; sem seleção, não escrevem', (
+        tester,
+      ) async {
+        final written = mockClipboard(tester);
+        await abre(tester);
+        await ctrlC(tester);
+        expect(written, isEmpty);
+        await toca(tester, find.text(um));
+        await ctrlC(tester);
+        expect(written, [linhaUm]);
+        await toca(tester, find.text(dois));
+        expect(find.text('Copiado'), findsNothing);
+        await ctrlC(tester, LogicalKeyboardKey.metaLeft);
+        expect(written, [linhaUm, linhaDois]);
+        await ctrlC(tester);
+        expect(written, hasLength(2));
+        await tester.pump(const Duration(seconds: 2));
+      });
+
+      testWidgets('falha na cópia mantém a seleção', (tester) async {
+        mockClipboard(tester, falha: true);
+        await abre(tester);
+        await toca(tester, find.text(um));
+        await toca(tester, find.text('Copiar (1)'));
+        expect(find.text('Copiar (1)'), findsOneWidget);
+        expect(find.text('Copiado'), findsNothing);
+      });
+
+      testWidgets('limpar e Esc desmarcam sem copiar', (tester) async {
+        final written = mockClipboard(tester);
+        await abre(tester);
+        await toca(tester, find.text(um));
+        await toca(tester, find.byTooltip('Limpar seleção (Esc)'));
+        expect(find.textContaining('Copiar ('), findsNothing);
+        await toca(tester, find.text(um));
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        await tester.pump();
+        expect(find.textContaining('Copiar ('), findsNothing);
+        expect(written, isEmpty);
+      });
+
+      testWidgets('cada aba guarda a sua seleção', (tester) async {
+        final written = mockClipboard(tester);
+        final outro = write('outro.json', prs('Painel dois', 7));
+        await abre(tester, outros: [outro.path]);
+        await toca(tester, find.text(um));
+        await toca(tester, find.text('Painel dois'));
+        expect(find.textContaining('Copiar ('), findsNothing);
+        await toca(tester, find.text('PR 7 (#7)'));
+        await toca(tester, find.text('Painel um').first);
+        expect(find.text('Copiar (1)'), findsOneWidget);
+        await ctrlC(tester);
+        expect(written, [linhaUm]);
+        await toca(tester, find.text('Painel dois'));
+        expect(find.text('Copiar (1)'), findsOneWidget);
+        await tester.pump(const Duration(seconds: 2));
+      });
+
+      testWidgets('Ctrl+C com trecho selecionado numa mensagem copia o trecho', (
+        tester,
+      ) async {
+        final written = mockClipboard(tester);
+        await abre(tester);
+        await toca(tester, find.text(um));
+        await toca(tester, find.text('Mensagem do bloco'));
+        await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+        await tester.sendKeyEvent(LogicalKeyboardKey.keyA);
+        await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+        await tester.pump();
+        await ctrlC(tester);
+        expect(written, ['Mensagem do bloco']);
+        expect(find.text('Copiar (1)'), findsOneWidget);
+      }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
+
+      testWidgets('depois de clicar numa mensagem e fora dela, os atalhos '
+          'continuam', (tester) async {
+        final written = mockClipboard(tester);
+        final painel = write('painel.json', prs('Painel um', 1));
+        await tester.pumpWidget(UtasApp(initialPaths: [painel.path]));
+        await settle(tester);
+        await tester.tap(
+          find.text('Mensagem do bloco'),
+          kind: PointerDeviceKind.mouse,
+        );
+        await tester.pump();
+        await tester.tap(find.text(um), kind: PointerDeviceKind.mouse);
+        await tester.pump();
+        await ctrlC(tester);
+        expect(written, [linhaUm]);
+
+        painel.writeAsStringSync(jsonEncode(prs('Painel um', 5)));
+        await tester.sendKeyEvent(LogicalKeyboardKey.f5);
+        await settle(tester);
+        expect(find.text('PR 5 (#5)'), findsOneWidget);
+        await tester.pump(const Duration(seconds: 2));
+      }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
+    });
+
     testWidgets('erro de formato mostra a mensagem com o campo', (
       tester,
     ) async {
